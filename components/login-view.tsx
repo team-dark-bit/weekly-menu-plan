@@ -1,19 +1,24 @@
 'use client'
 
 import { ChefHat } from 'lucide-react'
-import type { FormEvent } from 'react'
-import { useApp } from '@/lib/store'
+import { useState, type FormEvent } from 'react'
+import { signIn } from '@/lib/auth'
 
 const INPUT_CLASS =
   'mt-2 min-h-12 w-full rounded-xl border border-input bg-card px-3.5 text-base outline-none transition focus:border-primary focus:ring-3 focus:ring-primary/15'
 
-/** Maqueta: todavía no comprueba nada; el método de acceso está por decidir. */
 export function LoginView() {
-  const { signIn } = useApp()
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    signIn()
+    const form = new FormData(event.currentTarget)
+    setPending(true)
+    setError(null)
+    // Si entra, el cambio de sesión sustituye esta pantalla.
+    setError(await signIn(String(form.get('email')).trim(), String(form.get('password'))))
+    setPending(false)
   }
 
   return (
@@ -28,7 +33,7 @@ export function LoginView() {
       <form onSubmit={handleSubmit} className="mt-7 flex flex-col gap-4">
         <label className="text-sm font-semibold">
           Correo
-          <input type="email" name="email" autoComplete="username" className={INPUT_CLASS} />
+          <input type="email" name="email" autoComplete="username" required className={INPUT_CLASS} />
         </label>
         <label className="text-sm font-semibold">
           Contraseña
@@ -36,14 +41,21 @@ export function LoginView() {
             type="password"
             name="password"
             autoComplete="current-password"
+            required
             className={INPUT_CLASS}
           />
         </label>
+        {error ? (
+          <p role="alert" className="text-sm font-medium text-pretty text-destructive">
+            {error}
+          </p>
+        ) : null}
         <button
           type="submit"
-          className="mt-2 min-h-12 rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition active:scale-[0.99]"
+          disabled={pending}
+          className="mt-2 min-h-12 rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition active:scale-[0.99] disabled:opacity-50"
         >
-          Entrar
+          {pending ? 'Entrando…' : 'Entrar'}
         </button>
       </form>
     </main>

@@ -3,6 +3,7 @@
 import { Info, LogOut } from 'lucide-react'
 import { Segmented } from '@/components/segmented'
 import { ViewHeader } from '@/components/view-header'
+import { signOut } from '@/lib/auth'
 import { useApp } from '@/lib/store'
 import { MAX_EXCLUSION_WEEKS, MIN_EXCLUSION_WEEKS } from '@/lib/types'
 
@@ -15,7 +16,7 @@ const WEEK_OPTIONS = Array.from(
 )
 
 export function SettingsView() {
-  const { data, setExclusionWeeks, signOut } = useApp()
+  const { data, setExclusionWeeks } = useApp()
 
   return (
     <div>

@@ -36,9 +36,6 @@ export interface DishInput {
 
 interface AppContextValue {
   data: AppData
-  signedIn: boolean
-  signIn: () => void
-  signOut: () => void
   saveDish: (id: string | null, input: DishInput) => void
   setDishActive: (id: string, isActive: boolean) => void
   addIngredient: (name: string) => void
@@ -95,7 +92,6 @@ export function AppProvider({
   fallback: ReactNode
 }) {
   const [data, setData] = useState<AppData | null>(null)
-  const [signedIn, setSignedIn] = useState(true)
 
   // Se crea en el cliente porque depende de la fecha de hoy.
   useEffect(() => setData(createMockData()), [])
@@ -106,9 +102,6 @@ export function AppProvider({
 
   const actions = useMemo(
     () => ({
-      signIn: () => setSignedIn(true),
-      signOut: () => setSignedIn(false),
-
       saveDish: (id: string | null, input: DishInput) =>
         update((prev) => {
           const { ingredients, ids } = resolveIngredients(prev.ingredients, input.ingredientNames)
@@ -216,10 +209,7 @@ export function AppProvider({
     [update],
   )
 
-  const value = useMemo(
-    () => (data ? { data, signedIn, ...actions } : null),
-    [data, signedIn, actions],
-  )
+  const value = useMemo(() => (data ? { data, ...actions } : null), [data, actions])
 
   if (!value) return fallback
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

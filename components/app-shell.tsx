@@ -8,11 +8,17 @@ import { LoginView } from '@/components/login-view'
 import { SettingsView } from '@/components/settings-view'
 import { TabBar, type TabId } from '@/components/tab-bar'
 import { WeekView } from '@/components/week-view'
-import { AppProvider, useApp } from '@/lib/store'
+import { useSession } from '@/lib/auth'
+import { AppProvider } from '@/lib/store'
 
 export function AppShell() {
+  const session = useSession()
+
+  if (session === undefined) return <LoadingScreen />
+  if (session === null) return <LoginView />
+
   return (
-    <AppProvider fallback={<LoadingScreen />}>
+    <AppProvider key={session.user.id} fallback={<LoadingScreen />}>
       <Shell />
     </AppProvider>
   )
@@ -32,10 +38,7 @@ function LoadingScreen() {
 }
 
 function Shell() {
-  const { signedIn } = useApp()
   const [tab, setTab] = useState<TabId>('platos')
-
-  if (!signedIn) return <LoginView />
 
   return (
     <div className="min-h-dvh bg-secondary/70">

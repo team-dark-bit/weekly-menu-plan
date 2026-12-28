@@ -35,7 +35,7 @@ Una PWA personal para planificar el almuerzo de lunes a viernes, con el sábado 
 
 ## Iteración 2: decisiones acordadas
 - **Arquitectura final: el front habla directamente con Supabase, sin backend propio.**
-  - Login con Supabase Auth (magic link).
+  - Login con Supabase Auth (correo y contraseña, con los registros nuevos desactivados).
   - RLS por `user_id` en todas las tablas. Es obligatorio, porque la anon key es pública.
   - Las validaciones de negocio se hacen en el front. No hay triggers de respaldo.
 - **En producción** no hay datos de ejemplo ni importación desde localStorage, y desaparecen «Vaciar historial» y «Restablecer datos de ejemplo». El usuario registrará todo desde cero. Los datos mock solo existen durante la fase A (ver más abajo).

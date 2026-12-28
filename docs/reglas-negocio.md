@@ -3,7 +3,7 @@
 Arquitectura: front (Next.js PWA) → Supabase directo. Sin backend propio, sin datos de ejemplo, sin importación de localStorage.
 
 ## Generales
-- **RG-01** Cada usuario solo ve y modifica sus propios datos (Supabase Auth con magic link + RLS por `user_id`).
+- **RG-01** Cada usuario solo ve y modifica sus propios datos (Supabase Auth con correo y contraseña + RLS por `user_id`).
 - **RG-02** Los nombres se comparan **normalizados**: se ignoran mayúsculas, tildes y espacios sobrantes ("Cebolla " = "cebolla").
 - **RG-03** Formato de semana único en toda la app: «28 dic – 2 ene», «4 – 9 ene» (sin año).
 
