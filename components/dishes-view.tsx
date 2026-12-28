@@ -1,23 +1,30 @@
 'use client'
 
-import { Clock, Pencil, Plus, Search, UtensilsCrossed, X } from 'lucide-react'
+import { Clock, Pencil, Plus, UtensilsCrossed } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { DishFormSheet } from '@/components/dish-form-sheet'
-import { MeatChip } from '@/components/meat-chip'
+import { IngredientsPanel } from '@/components/ingredients-panel'
+import { ProteinChip } from '@/components/protein-chip'
+import { SearchField } from '@/components/search-field'
+import { Segmented } from '@/components/segmented'
 import { ViewHeader } from '@/components/view-header'
 import { relativeDayLabel, startOfDay } from '@/lib/dates'
+import { normalizeName } from '@/lib/normalize'
+import { getHistory } from '@/lib/planner'
 import { useApp } from '@/lib/store'
 import type { Dish } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
-function normalize(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-}
+type CatalogSection = 'platos' | 'ingredientes'
+
+const SECTIONS: { value: CatalogSection; label: string }[] = [
+  { value: 'platos', label: 'Platos' },
+  { value: 'ingredientes', label: 'Ingredientes' },
+]
 
 export function DishesView() {
-  const { data, addDish, updateDish, deleteDish } = useApp()
+  const { data } = useApp()
+  const [section, setSection] = useState<CatalogSection>('platos')
   const [query, setQuery] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Dish | null>(null)
@@ -26,21 +33,24 @@ export function DishesView() {
 
   const lastCooked = useMemo(() => {
     const map = new Map<string, string>()
-    for (const entry of data?.history ?? []) {
-      const current = map.get(entry.dishId)
-      if (!current || entry.date > current) map.set(entry.dishId, entry.date)
+    // El historial viene del más reciente al más antiguo.
+    for (const entry of getHistory(data.plans)) {
+      if (!map.has(entry.dishId)) map.set(entry.dishId, entry.date)
     }
     return map
-  }, [data?.history])
+  }, [data.plans])
 
   const dishes = useMemo(() => {
-    const list = [...(data?.dishes ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'es'))
-    const needle = normalize(query.trim())
+    const list = [...data.dishes].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+    const needle = normalizeName(query)
     if (!needle) return list
-    return list.filter((dish) => normalize(dish.name).includes(needle))
-  }, [data?.dishes, query])
+    return list.filter((dish) => normalizeName(dish.name).includes(needle))
+  }, [data.dishes, query])
 
-  if (!data) return null
+  const ingredientNames = useMemo(
+    () => new Map(data.ingredients.map((item) => [item.id, item.name])),
+    [data.ingredients],
+  )
 
   const openCreate = () => {
     setEditing(null)
@@ -52,45 +62,10 @@ export function DishesView() {
     setFormOpen(true)
   }
 
-  return (
-    <div>
-      <ViewHeader
-        eyebrow="Catálogo"
-        title="Platos"
-        subtitle={
-          data.dishes.length === 1
-            ? '1 plato guardado'
-            : `${data.dishes.length} platos guardados`
-        }
-      />
-
+  const renderDishes = () => (
+    <>
       <div className="px-5">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar por nombre"
-            aria-label="Buscar platos por nombre"
-            autoComplete="off"
-            enterKeyHint="search"
-            className="min-h-12 w-full rounded-2xl border border-input bg-card pl-11 pr-11 text-base outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-3 focus:ring-primary/15 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Limpiar búsqueda"
-              className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
-            >
-              <X className="size-[18px]" aria-hidden="true" />
-            </button>
-          ) : null}
-        </div>
+        <SearchField value={query} onChange={setQuery} label="Buscar platos por nombre" />
       </div>
 
       {data.dishes.length === 0 ? (
@@ -133,22 +108,27 @@ export function DishesView() {
               <li key={dish.id}>
                 <article className="rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
+                    <div className={cn('min-w-0 flex-1', !dish.isActive && 'opacity-60')}>
                       <h2 className="text-[15px] font-semibold leading-snug text-pretty">
                         {dish.name}
                       </h2>
                       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                        {dish.meat !== 'ninguna' ? <MeatChip meat={dish.meat} /> : null}
+                        {dish.isActive ? null : (
+                          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold">
+                            Inactivo
+                          </span>
+                        )}
+                        {dish.protein ? <ProteinChip protein={dish.protein} /> : null}
                         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                           <Clock className="size-3.5" aria-hidden="true" />
                           {last
                             ? `Última vez: ${relativeDayLabel(last, today).toLowerCase()}`
-                            : 'Nunca preparado'}
+                            : 'Última vez: nunca'}
                         </span>
                       </div>
-                      {dish.ingredients.length > 0 ? (
+                      {dish.ingredientIds.length > 0 ? (
                         <p className="mt-2 line-clamp-1 text-xs text-muted-foreground">
-                          {dish.ingredients.join(' · ')}
+                          {dish.ingredientIds.map((id) => ingredientNames.get(id)).join(' · ')}
                         </p>
                       ) : null}
                     </div>
@@ -181,14 +161,32 @@ export function DishesView() {
         open={formOpen}
         dish={editing}
         onClose={() => setFormOpen(false)}
-        onSave={(input) => {
-          if (editing) updateDish(editing.id, input)
-          else addDish(input)
-        }}
-        onDelete={() => {
-          if (editing) deleteDish(editing.id)
-        }}
       />
+    </>
+  )
+
+  return (
+    <div>
+      <ViewHeader
+        eyebrow="Catálogo"
+        title="Platos"
+        subtitle={
+          section === 'platos'
+            ? `${data.dishes.length} ${data.dishes.length === 1 ? 'plato' : 'platos'}`
+            : `${data.ingredients.length} ${data.ingredients.length === 1 ? 'ingrediente' : 'ingredientes'}`
+        }
+      />
+
+      <div className="px-5 pb-4">
+        <Segmented
+          ariaLabel="Sección del catálogo"
+          options={SECTIONS}
+          value={section}
+          onChange={setSection}
+        />
+      </div>
+
+      {section === 'ingredientes' ? <IngredientsPanel /> : renderDishes()}
     </div>
   )
 }

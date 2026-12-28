@@ -74,25 +74,12 @@ export function formatLongDate(date: Date): string {
   return capitalize(clean(longDateFormatter.format(date)))
 }
 
-export function formatWeekRange(weekKey: string): string {
-  const dates = getWeekDates(weekKey)
-  const start = dates[0]
-  const end = dates[5]
-  if (start.getFullYear() !== end.getFullYear()) {
-    return `${formatDayMonth(start)} ${start.getFullYear()} – ${formatDayMonth(end)} ${end.getFullYear()}`
-  }
-  if (start.getMonth() !== end.getMonth()) {
-    return `${formatDayMonth(start)} – ${formatDayMonth(end)}`
-  }
-  return `${start.getDate()} – ${end.getDate()} ${clean(monthFormatter.format(end))}`
-}
-
 function spansTwoMonths(start: Date, end: Date): boolean {
   return start.getMonth() !== end.getMonth() || start.getFullYear() !== end.getFullYear()
 }
 
-/** Rango compacto para botones: «22 – 27 dic» o «29 dic – 3 ene», sin año. */
-export function formatWeekRangeShort(weekKey: string): string {
+/** Formato único de semana, sin año (RG-03): «4 – 9 ene» o «28 dic – 2 ene». */
+export function formatWeekRange(weekKey: string): string {
   const dates = getWeekDates(weekKey)
   const start = dates[0]
   const end = dates[5]
@@ -111,6 +98,15 @@ export function formatWeekRangePhrase(weekKey: string): string {
     return `del ${formatDayMonth(start)} al ${formatDayMonth(end)}`
   }
   return `del ${start.getDate()} al ${end.getDate()} ${clean(monthFormatter.format(end))}`
+}
+
+/** Día corto para avisos: «Mié 23», o «Lun 4 ene» si no es el mes de hoy. */
+export function formatShortDay(iso: string, today: Date): string {
+  const date = parseISODate(iso)
+  const name = DAY_SHORT[(date.getDay() + 6) % 7]
+  const sameMonth =
+    date.getMonth() === today.getMonth() && date.getFullYear() === today.getFullYear()
+  return `${name} ${sameMonth ? date.getDate() : formatDayMonth(date)}`
 }
 
 /** Etiqueta corta para "última vez preparado": Hoy, Ayer, Hace N días o fecha. */

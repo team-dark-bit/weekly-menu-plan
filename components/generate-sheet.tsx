@@ -1,18 +1,20 @@
 'use client'
 
 import { Check, Shuffle } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Segmented } from '@/components/segmented'
 import { Sheet } from '@/components/sheet'
-import { getCandidates } from '@/lib/planner'
+import { getWeekKey } from '@/lib/dates'
+import {
+  generatePlan,
+  getCandidates,
+  getExcludedDishIds,
+  getNeededDays,
+  missingDishesMessage,
+} from '@/lib/planner'
 import { useApp } from '@/lib/store'
 import { MAX_EXCLUSION_WEEKS, MIN_EXCLUSION_WEEKS } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-export interface GeneratePreferences {
-  exclusionWeeks: number
-  includeSaturday: boolean
-}
 
 interface GenerateSheetProps {
   open: boolean
@@ -21,7 +23,7 @@ interface GenerateSheetProps {
   /** «esta semana» o «la semana del 28 dic al 2 ene» */
   weekTitle: string
   hasPlan: boolean
-  onGenerate: (preferences: GeneratePreferences) => void
+  onGenerate: (dishIds: (string | null)[]) => void
 }
 
 const WEEK_OPTIONS = Array.from(
@@ -45,20 +47,27 @@ export function GenerateSheet({
   const [includeSaturday, setIncludeSaturday] = useState(false)
 
   useEffect(() => {
-    if (!open || !data) return
+    if (!open) return
     setExclusionWeeks(data.settings.exclusionWeeks)
     setIncludeSaturday(false)
-  }, [open, data])
+  }, [open, data.settings.exclusionWeeks])
 
-  const availableCount = useMemo(() => {
-    if (!data) return 0
-    return getCandidates(data.dishes, data.history, weekKey, exclusionWeeks).length
-  }, [data, weekKey, exclusionWeeks])
+  const excluded = getExcludedDishIds(
+    data.plans,
+    weekKey,
+    exclusionWeeks,
+    getWeekKey(new Date()),
+  )
+  const candidates = getCandidates(data.dishes, excluded)
+  const needed = getNeededDays(includeSaturday)
+  const enough = candidates.length >= needed
 
-  if (!data) return null
-
-  const dayCount = includeSaturday ? 6 : 5
-  const noDishes = data.dishes.length === 0
+  const handleGenerate = () => {
+    const result = generatePlan(candidates, includeSaturday)
+    if (!result.ok) return
+    onGenerate(result.dishIds)
+    onClose()
+  }
 
   return (
     <Sheet
@@ -75,8 +84,8 @@ export function GenerateSheet({
           ) : null}
           <button
             type="button"
-            disabled={noDishes}
-            onClick={() => onGenerate({ exclusionWeeks, includeSaturday })}
+            disabled={!enough}
+            onClick={handleGenerate}
             className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition active:scale-[0.99] disabled:opacity-50"
           >
             <Shuffle className="size-[18px]" aria-hidden="true" />
@@ -89,7 +98,7 @@ export function GenerateSheet({
         <section>
           <h3 className="text-sm font-semibold">Ventana de exclusión</h3>
           <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
-            Evita los platos preparados en las últimas semanas.
+            Evita los platos cocinados o planificados en las semanas anteriores.
           </p>
           <Segmented
             ariaLabel="Semanas de exclusión"
@@ -128,21 +137,20 @@ export function GenerateSheet({
           </button>
         </section>
 
-        <div className="rounded-2xl bg-secondary p-3.5">
-          <p className="text-sm font-semibold">
-            {availableCount === 1
-              ? '1 plato disponible con estos filtros'
-              : `${availableCount} platos disponibles con estos filtros`}
+        <div
+          role="status"
+          className={cn('rounded-2xl p-3.5', enough ? 'bg-secondary' : 'bg-destructive/10')}
+        >
+          <p className={cn('text-sm font-semibold text-pretty', !enough && 'text-destructive')}>
+            {enough
+              ? `${candidates.length} platos disponibles para ${needed} días`
+              : missingDishesMessage(candidates.length, needed)}
           </p>
-          <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
-            {noDishes
-              ? 'Tu catálogo está vacío. Añade platos en la pestaña Platos.'
-              : availableCount === 0
-                ? 'No queda ninguno fuera de la ventana de exclusión: se reutilizarán platos recientes.'
-                : availableCount < dayCount
-                  ? `Se necesitan ${dayCount} platos para ${dayCount === 6 ? 'los seis días' : 'los cinco días'}; se completará con otros platos.`
-                  : `Se asignarán ${dayCount} días sin repetir plato.`}
-          </p>
+          {enough ? null : (
+            <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
+              Reduce la ventana de exclusión o añade más platos.
+            </p>
+          )}
         </div>
       </div>
     </Sheet>

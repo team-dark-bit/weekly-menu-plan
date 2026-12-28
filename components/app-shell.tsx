@@ -4,6 +4,7 @@ import { ChefHat } from 'lucide-react'
 import { useState } from 'react'
 import { DishesView } from '@/components/dishes-view'
 import { HistoryView } from '@/components/history-view'
+import { LoginView } from '@/components/login-view'
 import { SettingsView } from '@/components/settings-view'
 import { TabBar, type TabId } from '@/components/tab-bar'
 import { WeekView } from '@/components/week-view'
@@ -11,28 +12,30 @@ import { AppProvider, useApp } from '@/lib/store'
 
 export function AppShell() {
   return (
-    <AppProvider>
+    <AppProvider fallback={<LoadingScreen />}>
       <Shell />
     </AppProvider>
   )
 }
 
+function LoadingScreen() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-3">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
+          <ChefHat className="size-7" aria-hidden="true" />
+        </span>
+        <p className="text-sm font-medium text-muted-foreground">Cargando tu menú…</p>
+      </div>
+    </div>
+  )
+}
+
 function Shell() {
-  const { data } = useApp()
+  const { signedIn } = useApp()
   const [tab, setTab] = useState<TabId>('platos')
 
-  if (!data) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
-          <span className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-            <ChefHat className="size-7" aria-hidden="true" />
-          </span>
-          <p className="text-sm font-medium text-muted-foreground">Cargando tu menú…</p>
-        </div>
-      </div>
-    )
-  }
+  if (!signedIn) return <LoginView />
 
   return (
     <div className="min-h-dvh bg-secondary/70">

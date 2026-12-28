@@ -3,51 +3,118 @@
 import { Plus, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Sheet } from '@/components/sheet'
-import type { DishInput } from '@/lib/store'
-import { MEAT_LABELS, MEAT_TYPES, type Dish, type MeatType } from '@/lib/types'
+import { formatShortDay, getWeekKey, startOfDay } from '@/lib/dates'
+import { cleanName, normalizeName } from '@/lib/normalize'
+import { getDayDate, getPendingDays } from '@/lib/planner'
+import { useApp } from '@/lib/store'
+import type { Dish } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 interface DishFormSheetProps {
   open: boolean
   dish: Dish | null
   onClose: () => void
-  onSave: (input: DishInput) => void
-  onDelete: () => void
 }
 
-function mergeIngredients(current: string[], raw: string): string[] {
-  const parts = raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-  const next = [...current]
-  for (const part of parts) {
-    if (!next.some((item) => item.toLowerCase() === part.toLowerCase())) next.push(part)
-  }
-  return next
+const MAX_SUGGESTIONS = 5
+const MIN_SIMILAR_LENGTH = 3
+const INPUT_CLASS =
+  'min-h-12 w-full rounded-xl border border-input bg-card px-3.5 text-base outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-3 focus:ring-primary/15 aria-invalid:border-destructive'
+
+function hasName(names: string[], name: string): boolean {
+  return names.some((item) => normalizeName(item) === normalizeName(name))
 }
 
-export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFormSheetProps) {
+/** Se parece si contiene lo escrito o comparte alguna palabra que no sea muy corta. */
+function isSimilar(candidate: string, typed: string): boolean {
+  const target = normalizeName(candidate)
+  const text = normalizeName(typed)
+  if (text.length < MIN_SIMILAR_LENGTH) return false
+  const words = target.split(' ')
+  return (
+    target.includes(text) || text.split(' ').some((word) => word.length > 3 && words.includes(word))
+  )
+}
+
+export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
+  const { data, saveDish, setDishActive } = useApp()
   const [name, setName] = useState('')
-  const [meat, setMeat] = useState<MeatType>('ninguna')
+  const [protein, setProtein] = useState('')
   const [ingredients, setIngredients] = useState<string[]>([])
   const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [confirming, setConfirming] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setName(dish?.name ?? '')
-    setMeat(dish?.meat ?? 'ninguna')
-    setIngredients(dish?.ingredients ?? [])
+    setProtein(dish?.protein ?? '')
+    setIngredients(
+      data.ingredients
+        .filter((item) => dish?.ingredientIds.includes(item.id))
+        .map((item) => item.name),
+    )
     setDraft('')
-    setError(null)
-    setConfirmingDelete(false)
+    setSubmitted(false)
+    setConfirming(false)
+    // Solo al abrir: un cambio de datos no debe pisar lo que se está escribiendo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dish])
 
-  const addDraft = () => {
-    if (!draft.trim()) return
-    setIngredients((current) => mergeIngredients(current, draft))
+  const today = startOfDay(new Date())
+  const others = data.dishes.filter((item) => item.id !== dish?.id)
+  const duplicate = others.find((item) => normalizeName(item.name) === normalizeName(name))
+  const nameChanged = normalizeName(name) !== normalizeName(dish?.name ?? '')
+  const similar =
+    nameChanged && !duplicate
+      ? others.filter((item) => isSimilar(item.name, name)).slice(0, MAX_SUGGESTIONS)
+      : []
+  const error = duplicate
+    ? `Ya existe «${duplicate.name}»${duplicate.isActive ? '' : ' (inactivo)'}.`
+    : submitted && !name.trim()
+      ? 'Escribe un nombre para el plato.'
+      : null
+
+  const proteins = [...new Set(data.dishes.flatMap((item) => item.protein ?? []))]
+    .filter(
+      (item) => item !== protein && normalizeName(item).includes(normalizeName(protein)),
+    )
+    .sort((a, b) => a.localeCompare(b, 'es'))
+
+  const needle = normalizeName(draft)
+  const suggestions = needle
+    ? data.ingredients
+        .filter(
+          (item) => normalizeName(item.name).includes(needle) && !hasName(ingredients, item.name),
+        )
+        .slice(0, MAX_SUGGESTIONS)
+    : []
+  const canCreate =
+    needle !== '' &&
+    !hasName(ingredients, draft) &&
+    !hasName(
+      data.ingredients.map((item) => item.name),
+      draft,
+    )
+
+  const pendingDays = dish
+    ? getPendingDays(data.plans, dish.id, getWeekKey(today)).map((ref) =>
+        formatShortDay(getDayDate(ref.weekStart, ref.dayIndex), today),
+      )
+    : []
+
+  /** Añade el nombre usando la forma ya guardada si el ingrediente existe. */
+  const withIngredient = (current: string[], raw: string): string[] => {
+    const cleaned = cleanName(raw)
+    if (!cleaned || hasName(current, cleaned)) return current
+    const existing = data.ingredients.find(
+      (item) => normalizeName(item.name) === normalizeName(cleaned),
+    )
+    return [...current, existing?.name ?? cleaned]
+  }
+
+  const addIngredient = (raw: string) => {
+    setIngredients((current) => withIngredient(current, raw))
     setDraft('')
   }
 
@@ -55,27 +122,63 @@ export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFor
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (event.key === 'Enter' || event.key === ',') {
       event.preventDefault()
-      addDraft()
+      addIngredient(draft)
     }
-  }
-
-  const removeIngredient = (ingredient: string) => {
-    setIngredients((current) => current.filter((item) => item !== ingredient))
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const trimmedName = name.trim()
-    if (!trimmedName) {
-      setError('Escribe un nombre para el plato.')
-      return
-    }
-    onSave({
-      name: trimmedName,
-      meat,
-      ingredients: mergeIngredients(ingredients, draft),
+    setSubmitted(true)
+    if (!name.trim() || duplicate) return
+    saveDish(dish?.id ?? null, {
+      name: cleanName(name),
+      protein: cleanName(protein) || null,
+      ingredientNames: withIngredient(ingredients, draft),
     })
     onClose()
+  }
+
+  const toggleActive = () => {
+    if (!dish) return
+    if (dish.isActive && pendingDays.length > 0 && !confirming) {
+      setConfirming(true)
+      return
+    }
+    setDishActive(dish.id, !dish.isActive)
+    onClose()
+  }
+
+  if (confirming && dish) {
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title={`¿Desactivar «${dish.name}»?`}
+        footer={
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={toggleActive}
+              className="min-h-12 w-full rounded-2xl bg-destructive px-4 text-[15px] font-semibold text-destructive-foreground"
+            >
+              Desactivar y quitar de esos días
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="min-h-12 w-full rounded-2xl border border-border bg-card px-4 text-[15px] font-semibold"
+            >
+              Cancelar
+            </button>
+          </div>
+        }
+      >
+        <p className="text-[15px] font-semibold">Está en: {pendingDays.join(', ')}</p>
+        <p className="mt-1 text-[15px] leading-relaxed text-pretty text-muted-foreground">
+          Esos días quedarán vacíos. Los días ya cocinados no cambian.
+        </p>
+      </Sheet>
+    )
   }
 
   return (
@@ -83,15 +186,13 @@ export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFor
       open={open}
       onClose={onClose}
       title={dish ? 'Editar plato' : 'Nuevo plato'}
-      description={
-        dish ? 'Cambia el nombre, la carne o los ingredientes.' : 'Añade un plato a tu catálogo.'
-      }
       footer={
         <div className="flex flex-col gap-2">
           <button
             type="submit"
             form="dish-form"
-            className="min-h-12 w-full rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition active:scale-[0.99]"
+            disabled={Boolean(duplicate)}
+            className="min-h-12 w-full rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition active:scale-[0.99] disabled:opacity-50"
           >
             {dish ? 'Guardar cambios' : 'Guardar plato'}
           </button>
@@ -106,10 +207,15 @@ export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFor
             {dish ? (
               <button
                 type="button"
-                onClick={() => setConfirmingDelete(true)}
-                className="min-h-12 flex-1 rounded-2xl bg-destructive/10 px-4 text-[15px] font-semibold text-destructive transition hover:bg-destructive/15"
+                onClick={toggleActive}
+                className={cn(
+                  'min-h-12 flex-1 rounded-2xl px-4 text-[15px] font-semibold transition',
+                  dish.isActive
+                    ? 'bg-destructive/10 text-destructive hover:bg-destructive/15'
+                    : 'bg-accent text-accent-foreground',
+                )}
               >
-                Eliminar
+                {dish.isActive ? 'Desactivar' : 'Activar'}
               </button>
             ) : null}
           </div>
@@ -117,36 +223,6 @@ export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFor
       }
     >
       <form id="dish-form" onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-        {confirmingDelete && dish ? (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
-            <p className="text-sm font-semibold text-destructive">
-              ¿Eliminar «{dish.name}»?
-            </p>
-            <p className="mt-1 text-sm text-pretty text-muted-foreground">
-              También se quitará de los planes de la semana. El historial se conserva.
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onDelete()
-                  onClose()
-                }}
-                className="min-h-11 flex-1 rounded-xl bg-destructive px-3 text-sm font-semibold text-destructive-foreground"
-              >
-                Sí, eliminar
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(false)}
-                className="min-h-11 flex-1 rounded-xl border border-border bg-card px-3 text-sm font-semibold text-foreground"
-              >
-                No
-              </button>
-            </div>
-          </div>
-        ) : null}
-
         <div>
           <label htmlFor="dish-name" className="text-sm font-semibold">
             Nombre
@@ -154,111 +230,122 @@ export function DishFormSheet({ open, dish, onClose, onSave, onDelete }: DishFor
           <input
             id="dish-name"
             value={name}
-            onChange={(event) => {
-              setName(event.target.value)
-              if (error) setError(null)
-            }}
+            onChange={(event) => setName(event.target.value)}
             placeholder="p. ej. Lentejas con chorizo"
             autoComplete="off"
             enterKeyHint="next"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'dish-name-error' : undefined}
-            className={cn(
-              'mt-2 min-h-12 w-full rounded-xl border bg-card px-3.5 text-base outline-none transition placeholder:text-muted-foreground/70 focus:ring-3',
-              error
-                ? 'border-destructive focus:border-destructive focus:ring-destructive/15'
-                : 'border-input focus:border-primary focus:ring-primary/15',
-            )}
+            className={cn(INPUT_CLASS, 'mt-2')}
           />
           {error ? (
-            <p id="dish-name-error" role="alert" className="mt-1.5 text-sm font-medium text-destructive">
+            <p
+              id="dish-name-error"
+              role="alert"
+              className="mt-1.5 text-sm font-medium text-destructive"
+            >
               {error}
+            </p>
+          ) : null}
+          {similar.length > 0 ? (
+            <p className="mt-1.5 text-xs text-pretty text-muted-foreground">
+              Parecidos: {similar.map((item) => item.name).join(' · ')}
             </p>
           ) : null}
         </div>
 
         <div>
-          <p id="meat-label" className="text-sm font-semibold">
-            Tipo de carne
-          </p>
-          <div
-            role="radiogroup"
-            aria-labelledby="meat-label"
-            className="mt-2 grid grid-cols-3 gap-2"
-          >
-            {MEAT_TYPES.map((type) => {
-              const active = meat === type
-              return (
+          <label htmlFor="dish-protein" className="text-sm font-semibold">
+            Proteína <span className="font-normal text-muted-foreground">(opcional)</span>
+          </label>
+          <input
+            id="dish-protein"
+            value={protein}
+            onChange={(event) => setProtein(event.target.value)}
+            placeholder="p. ej. Pollo"
+            autoComplete="off"
+            enterKeyHint="next"
+            className={cn(INPUT_CLASS, 'mt-2')}
+          />
+          {proteins.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {proteins.map((item) => (
                 <button
-                  key={type}
+                  key={item}
                   type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setMeat(type)}
-                  className={cn(
-                    'min-h-11 rounded-xl border px-2 text-sm transition',
-                    active
-                      ? 'border-primary bg-accent font-semibold text-accent-foreground'
-                      : 'border-border bg-card font-medium text-foreground hover:bg-muted',
-                  )}
+                  onClick={() => setProtein(item)}
+                  className="min-h-11 rounded-full border border-border bg-card px-4 text-sm font-medium transition hover:bg-muted"
                 >
-                  {MEAT_LABELS[type]}
+                  {item}
                 </button>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div>
           <label htmlFor="ingredient-input" className="text-sm font-semibold">
-            Ingredientes
+            Ingredientes <span className="font-normal text-muted-foreground">(opcional)</span>
           </label>
-          <p className="mt-0.5 text-xs text-pretty text-muted-foreground">
-            Solo el nombre, sin cantidades. Pulsa Intro o escribe una coma para añadir.
-          </p>
-
           {ingredients.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap gap-2" aria-label="Ingredientes añadidos">
+            <ul className="mt-2 flex flex-wrap gap-2" aria-label="Ingredientes añadidos">
               {ingredients.map((ingredient) => (
                 <li
                   key={ingredient}
-                  className="inline-flex items-center gap-1 rounded-full bg-secondary py-1 pl-3 pr-1 text-sm font-medium text-secondary-foreground"
+                  className="inline-flex items-center rounded-full bg-secondary pl-3.5 text-sm font-medium text-secondary-foreground"
                 >
                   {ingredient}
                   <button
                     type="button"
-                    onClick={() => removeIngredient(ingredient)}
+                    onClick={() =>
+                      setIngredients((current) => current.filter((item) => item !== ingredient))
+                    }
                     aria-label={`Quitar ${ingredient}`}
-                    className="relative flex size-7 items-center justify-center rounded-full text-muted-foreground transition after:absolute after:-inset-1.5 hover:bg-background hover:text-foreground"
+                    className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition hover:text-foreground"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
+                    <X className="size-4" aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
           ) : null}
-
-          <div className="mt-3 flex gap-2">
-            <input
-              id="ingredient-input"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={handleDraftKeyDown}
-              placeholder="p. ej. cebolla"
-              autoComplete="off"
-              enterKeyHint="done"
-              className="min-h-12 min-w-0 flex-1 rounded-xl border border-input bg-card px-3.5 text-base outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-3 focus:ring-primary/15"
-            />
-            <button
-              type="button"
-              onClick={addDraft}
-              disabled={!draft.trim()}
-              className="flex min-h-12 shrink-0 items-center gap-1 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition hover:bg-muted disabled:opacity-40"
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              Añadir
-            </button>
-          </div>
+          <input
+            id="ingredient-input"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={handleDraftKeyDown}
+            placeholder="Busca o crea, p. ej. cebolla"
+            autoComplete="off"
+            enterKeyHint="done"
+            className={cn(INPUT_CLASS, 'mt-2')}
+          />
+          {suggestions.length > 0 || canCreate ? (
+            <ul className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border">
+              {suggestions.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => addIngredient(item.name)}
+                    className="min-h-11 w-full px-3.5 text-left text-[15px] transition hover:bg-muted"
+                  >
+                    {item.name}
+                  </button>
+                </li>
+              ))}
+              {canCreate ? (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => addIngredient(draft)}
+                    className="flex min-h-11 w-full items-center gap-2 px-3.5 text-left text-[15px] font-semibold text-primary transition hover:bg-accent"
+                  >
+                    <Plus className="size-4 shrink-0" aria-hidden="true" />
+                    Crear «{cleanName(draft)}»
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
         </div>
       </form>
     </Sheet>

@@ -1,10 +1,9 @@
 'use client'
 
 import { Check } from 'lucide-react'
-import { useMemo } from 'react'
-import { MeatChip } from '@/components/meat-chip'
+import { ProteinChip } from '@/components/protein-chip'
 import { Sheet } from '@/components/sheet'
-import { DAY_NAMES } from '@/lib/dates'
+import { DAY_NAMES, getWeekKey } from '@/lib/dates'
 import { getExcludedDishIds } from '@/lib/planner'
 import { useApp } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -20,31 +19,27 @@ interface ReplaceSheetProps {
 export function ReplaceSheet({ open, onClose, weekKey, dayIndex, onSelect }: ReplaceSheetProps) {
   const { data } = useApp()
 
-  const { candidates, excluded, currentId } = useMemo(() => {
-    if (!data || dayIndex === null) {
-      return { candidates: [], excluded: new Set<string>(), currentId: null as string | null }
-    }
-    const plan = data.plans[weekKey]
-    const usedElsewhere = new Set(
-      (plan?.days ?? []).filter((id, index): id is string => Boolean(id) && index !== dayIndex),
-    )
-    const excludedIds = getExcludedDishIds(data.history, weekKey, data.settings.exclusionWeeks)
-    const list = data.dishes
-      .filter((dish) => !usedElsewhere.has(dish.id))
-      .sort((a, b) => {
-        const aRecent = excludedIds.has(a.id) ? 1 : 0
-        const bRecent = excludedIds.has(b.id) ? 1 : 0
-        if (aRecent !== bRecent) return aRecent - bRecent
-        return a.name.localeCompare(b.name, 'es')
-      })
-    return {
-      candidates: list,
-      excluded: excludedIds,
-      currentId: plan?.days[dayIndex] ?? null,
-    }
-  }, [data, weekKey, dayIndex])
+  if (dayIndex === null) return null
 
-  if (!data || dayIndex === null) return null
+  const currentWeek = getWeekKey(new Date())
+  const plan = data.plans[weekKey]
+  const currentId = plan?.days[dayIndex].dishId ?? null
+  const usedElsewhere = new Set(
+    plan?.days.filter((_, index) => index !== dayIndex).map((day) => day.dishId),
+  )
+  const excluded = getExcludedDishIds(
+    data.plans,
+    weekKey,
+    data.settings.exclusionWeeks,
+    currentWeek,
+  )
+  const candidates = data.dishes
+    .filter((dish) => dish.isActive && !usedElsewhere.has(dish.id))
+    .sort(
+      (a, b) =>
+        Number(excluded.has(a.id)) - Number(excluded.has(b.id)) ||
+        a.name.localeCompare(b.name, 'es'),
+    )
 
   return (
     <Sheet
@@ -57,7 +52,7 @@ export function ReplaceSheet({ open, onClose, weekKey, dayIndex, onSelect }: Rep
         <div className="rounded-2xl border border-dashed border-border px-5 py-8 text-center">
           <p className="text-[15px] font-semibold text-balance">No hay otros platos disponibles</p>
           <p className="mt-1 text-sm text-pretty text-muted-foreground">
-            Todos tus platos ya están asignados en otros días. Añade más en la pestaña Platos.
+            Todos tus platos activos ya están en otros días. Añade más en la pestaña Platos.
           </p>
         </div>
       ) : (
@@ -84,9 +79,9 @@ export function ReplaceSheet({ open, onClose, weekKey, dayIndex, onSelect }: Rep
                       {dish.name}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2">
-                      <MeatChip meat={dish.meat} />
+                      {dish.protein ? <ProteinChip protein={dish.protein} /> : null}
                       {excluded.has(dish.id) ? (
-                        <span className="text-xs text-muted-foreground">Reciente</span>
+                        <span className="text-xs text-muted-foreground">Reciente o ya planificado</span>
                       ) : null}
                     </span>
                   </span>

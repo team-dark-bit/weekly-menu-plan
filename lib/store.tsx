@@ -9,351 +9,219 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { getWeekDates, startOfDay, toISODate } from './dates'
-import { createSeedData } from './seed'
+import { startOfWeek, toISODate } from './dates'
+import { createMockData } from './mock-data'
+import { cleanName, normalizeName } from './normalize'
+import { emptyDay, getDayDate, getPendingDays, isCooked } from './planner'
 import {
   DAYS_IN_PLAN,
-  DEFAULT_EXCLUSION_WEEKS,
-  MAX_EXCLUSION_WEEKS,
-  MEAT_TYPES,
-  MIN_EXCLUSION_WEEKS,
   type AppData,
   type Dish,
-  type HistoryEntry,
-  type MeatType,
+  type Ingredient,
+  type PlanDay,
   type WeekPlan,
 } from './types'
 
-const STORAGE_KEY = 'menu-semanal:v1'
+/**
+ * Store en memoria con datos de muestra: al recargar se vuelve al inicio.
+ * Las acciones se corresponden con las operaciones que hará Supabase.
+ */
 
 export interface DishInput {
   name: string
-  meat: MeatType
-  ingredients: string[]
+  protein: string | null
+  /** Los nombres que no existan se crean como ingredientes nuevos (RN-03). */
+  ingredientNames: string[]
 }
 
 interface AppContextValue {
-  data: AppData | null
-  addDish: (input: DishInput) => void
-  updateDish: (id: string, input: DishInput) => void
-  deleteDish: (id: string) => void
-  setPlan: (weekKey: string, days: (string | null)[]) => void
-  setDayDish: (weekKey: string, dayIndex: number, dishId: string | null) => void
-  markCooked: (weekKey: string, dayIndex: number) => void
-  unmarkCooked: (weekKey: string, dayIndex: number) => void
-  deleteHistoryEntry: (id: string) => void
-  clearHistory: () => void
+  data: AppData
+  signedIn: boolean
+  signIn: () => void
+  signOut: () => void
+  saveDish: (id: string | null, input: DishInput) => void
+  setDishActive: (id: string, isActive: boolean) => void
+  addIngredient: (name: string) => void
+  renameIngredient: (id: string, name: string) => void
+  deleteIngredient: (id: string) => void
+  replacePlan: (weekStart: string, dishIds: (string | null)[]) => void
+  acceptPlan: (weekStart: string) => void
+  setDayDish: (weekStart: string, dayIndex: number, dishId: string | null) => void
+  moveDay: (weekStart: string, from: number, to: number) => void
+  markCooked: (weekStart: string, dayIndex: number) => void
+  unmarkCooked: (weekStart: string, dayIndex: number) => void
   setExclusionWeeks: (weeks: number) => void
-  resetData: () => void
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
 
+let nextId = 0
+
+/** Id de muestra: crypto.randomUUID no existe al abrir la app por http desde el móvil. */
 function createId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
+  nextId += 1
+  return `new-${nextId}`
+}
+
+function withPlan(data: AppData, plan: WeekPlan): AppData {
+  return { ...data, plans: { ...data.plans, [plan.weekStart]: plan } }
+}
+
+function withDay(plan: WeekPlan, dayIndex: number, day: PlanDay): WeekPlan {
+  return { ...plan, days: plan.days.map((item, index) => (index === dayIndex ? day : item)) }
+}
+
+function resolveIngredients(ingredients: Ingredient[], names: string[]) {
+  const all = [...ingredients]
+  const ids = new Set<string>()
+  for (const raw of names) {
+    const name = cleanName(raw)
+    if (!name) continue
+    let match = all.find((item) => normalizeName(item.name) === normalizeName(name))
+    if (!match) {
+      match = { id: createId(), name }
+      all.push(match)
+    }
+    ids.add(match.id)
   }
-  return `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+  return { ingredients: all, ids: [...ids] }
 }
 
-function clampWeeks(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_EXCLUSION_WEEKS
-  return Math.min(MAX_EXCLUSION_WEEKS, Math.max(MIN_EXCLUSION_WEEKS, Math.round(value)))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function sanitizeDish(raw: unknown): Dish | null {
-  if (!isRecord(raw)) return null
-  const { id, name, meat, ingredients, createdAt } = raw
-  if (typeof id !== 'string' || typeof name !== 'string' || !name.trim()) return null
-  return {
-    id,
-    name,
-    meat: MEAT_TYPES.includes(meat as MeatType) ? (meat as MeatType) : 'ninguna',
-    ingredients: Array.isArray(ingredients)
-      ? ingredients.filter((item): item is string => typeof item === 'string')
-      : [],
-    createdAt: typeof createdAt === 'string' ? createdAt : new Date().toISOString(),
-  }
-}
-
-function sanitizePlan(weekKey: string, raw: unknown): WeekPlan | null {
-  if (!isRecord(raw)) return null
-  const daysRaw = Array.isArray(raw.days) ? raw.days : []
-  const cookedRaw = Array.isArray(raw.cooked) ? raw.cooked : []
-  return {
-    weekKey,
-    days: Array.from({ length: DAYS_IN_PLAN }, (_, index) =>
-      typeof daysRaw[index] === 'string' ? (daysRaw[index] as string) : null,
-    ),
-    cooked: Array.from({ length: DAYS_IN_PLAN }, (_, index) => cookedRaw[index] === true),
-  }
-}
-
-function sanitizeHistoryEntry(raw: unknown): HistoryEntry | null {
-  if (!isRecord(raw)) return null
-  const { id, dishId, dishName, date, weekKey, dayIndex } = raw
-  if (
-    typeof id !== 'string' ||
-    typeof dishId !== 'string' ||
-    typeof dishName !== 'string' ||
-    typeof date !== 'string' ||
-    typeof weekKey !== 'string' ||
-    typeof dayIndex !== 'number'
-  ) {
-    return null
-  }
-  return { id, dishId, dishName, date, weekKey, dayIndex }
-}
-
-function sanitize(raw: unknown): AppData | null {
-  if (!isRecord(raw)) return null
-  if (!Array.isArray(raw.dishes) || !Array.isArray(raw.history) || !isRecord(raw.plans)) {
-    return null
-  }
-
-  const dishes = raw.dishes.map(sanitizeDish).filter((dish): dish is Dish => dish !== null)
-  const history = raw.history
-    .map(sanitizeHistoryEntry)
-    .filter((entry): entry is HistoryEntry => entry !== null)
-
-  const plans: Record<string, WeekPlan> = {}
-  for (const [weekKey, planRaw] of Object.entries(raw.plans)) {
-    const plan = sanitizePlan(weekKey, planRaw)
-    if (plan) plans[weekKey] = plan
-  }
-
-  const settingsRaw = isRecord(raw.settings) ? raw.settings : {}
-  const weeks =
-    typeof settingsRaw.exclusionWeeks === 'number'
-      ? settingsRaw.exclusionWeeks
-      : DEFAULT_EXCLUSION_WEEKS
-
-  return { dishes, plans, history, settings: { exclusionWeeks: clampWeeks(weeks) } }
-}
-
-function emptyPlan(weekKey: string): WeekPlan {
-  return {
-    weekKey,
-    days: Array.from({ length: DAYS_IN_PLAN }, () => null),
-    cooked: Array.from({ length: DAYS_IN_PLAN }, () => false),
-  }
-}
-
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({
+  children,
+  fallback,
+}: {
+  children: ReactNode
+  fallback: ReactNode
+}) {
   const [data, setData] = useState<AppData | null>(null)
+  const [signedIn, setSignedIn] = useState(true)
 
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        const parsed = sanitize(JSON.parse(stored))
-        if (parsed) {
-          setData(parsed)
-          return
-        }
-      }
-    } catch {
-      // Datos corruptos o almacenamiento no disponible: se regeneran los de ejemplo.
-    }
-    setData(createSeedData())
+  // Se crea en el cliente porque depende de la fecha de hoy.
+  useEffect(() => setData(createMockData()), [])
+
+  const update = useCallback((change: (prev: AppData) => AppData) => {
+    setData((prev) => (prev ? change(prev) : prev))
   }, [])
 
-  useEffect(() => {
-    if (!data) return
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
-    } catch {
-      // Sin espacio o almacenamiento bloqueado: la app sigue funcionando en memoria.
-    }
-  }, [data])
-
-  const addDish = useCallback((input: DishInput) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const dish: Dish = {
-        id: createId(),
-        name: input.name,
-        meat: input.meat,
-        ingredients: input.ingredients,
-        createdAt: new Date().toISOString(),
-      }
-      return { ...prev, dishes: [...prev.dishes, dish] }
-    })
-  }, [])
-
-  const updateDish = useCallback((id: string, input: DishInput) => {
-    setData((prev) => {
-      if (!prev) return prev
-      return {
-        ...prev,
-        dishes: prev.dishes.map((dish) =>
-          dish.id === id
-            ? { ...dish, name: input.name, meat: input.meat, ingredients: input.ingredients }
-            : dish,
-        ),
-      }
-    })
-  }, [])
-
-  const deleteDish = useCallback((id: string) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plans: Record<string, WeekPlan> = {}
-      for (const [weekKey, plan] of Object.entries(prev.plans)) {
-        const days = plan.days.map((dishId) => (dishId === id ? null : dishId))
-        const cooked = plan.cooked.map((value, index) => (days[index] ? value : false))
-        plans[weekKey] = { ...plan, days, cooked }
-      }
-      return { ...prev, dishes: prev.dishes.filter((dish) => dish.id !== id), plans }
-    })
-  }, [])
-
-  const setPlan = useCallback((weekKey: string, days: (string | null)[]) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plan: WeekPlan = {
-        weekKey,
-        days: Array.from({ length: DAYS_IN_PLAN }, (_, index) => days[index] ?? null),
-        cooked: Array.from({ length: DAYS_IN_PLAN }, () => false),
-      }
-      return { ...prev, plans: { ...prev.plans, [weekKey]: plan } }
-    })
-  }, [])
-
-  const setDayDish = useCallback((weekKey: string, dayIndex: number, dishId: string | null) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plan = prev.plans[weekKey] ?? emptyPlan(weekKey)
-      const days = [...plan.days]
-      const cooked = [...plan.cooked]
-      days[dayIndex] = dishId
-      cooked[dayIndex] = false
-      return { ...prev, plans: { ...prev.plans, [weekKey]: { ...plan, days, cooked } } }
-    })
-  }, [])
-
-  const markCooked = useCallback((weekKey: string, dayIndex: number) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plan = prev.plans[weekKey]
-      const dishId = plan?.days[dayIndex]
-      if (!plan || !dishId || plan.cooked[dayIndex]) return prev
-      const dish = prev.dishes.find((item) => item.id === dishId)
-      if (!dish) return prev
-
-      const plannedDate = getWeekDates(weekKey)[dayIndex]
-      const today = startOfDay(new Date())
-      const date = plannedDate.getTime() > today.getTime() ? today : plannedDate
-
-      const entry: HistoryEntry = {
-        id: createId(),
-        dishId: dish.id,
-        dishName: dish.name,
-        date: toISODate(date),
-        weekKey,
-        dayIndex,
-      }
-      const cooked = [...plan.cooked]
-      cooked[dayIndex] = true
-
-      return {
-        ...prev,
-        plans: { ...prev.plans, [weekKey]: { ...plan, cooked } },
-        history: [...prev.history, entry],
-      }
-    })
-  }, [])
-
-  const unmarkCooked = useCallback((weekKey: string, dayIndex: number) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plan = prev.plans[weekKey]
-      if (!plan) return prev
-      const cooked = [...plan.cooked]
-      cooked[dayIndex] = false
-      return {
-        ...prev,
-        plans: { ...prev.plans, [weekKey]: { ...plan, cooked } },
-        history: prev.history.filter(
-          (entry) => !(entry.weekKey === weekKey && entry.dayIndex === dayIndex),
-        ),
-      }
-    })
-  }, [])
-
-  const deleteHistoryEntry = useCallback((id: string) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const target = prev.history.find((entry) => entry.id === id)
-      if (!target) return prev
-      const plans = { ...prev.plans }
-      const plan = plans[target.weekKey]
-      if (plan) {
-        const cooked = [...plan.cooked]
-        cooked[target.dayIndex] = false
-        plans[target.weekKey] = { ...plan, cooked }
-      }
-      return { ...prev, plans, history: prev.history.filter((entry) => entry.id !== id) }
-    })
-  }, [])
-
-  const clearHistory = useCallback(() => {
-    setData((prev) => {
-      if (!prev) return prev
-      const plans: Record<string, WeekPlan> = {}
-      for (const [weekKey, plan] of Object.entries(prev.plans)) {
-        plans[weekKey] = { ...plan, cooked: plan.cooked.map(() => false) }
-      }
-      return { ...prev, plans, history: [] }
-    })
-  }, [])
-
-  const setExclusionWeeks = useCallback((weeks: number) => {
-    setData((prev) => {
-      if (!prev) return prev
-      return { ...prev, settings: { ...prev.settings, exclusionWeeks: clampWeeks(weeks) } }
-    })
-  }, [])
-
-  const resetData = useCallback(() => {
-    setData(createSeedData())
-  }, [])
-
-  const value = useMemo<AppContextValue>(
+  const actions = useMemo(
     () => ({
-      data,
-      addDish,
-      updateDish,
-      deleteDish,
-      setPlan,
-      setDayDish,
-      markCooked,
-      unmarkCooked,
-      deleteHistoryEntry,
-      clearHistory,
-      setExclusionWeeks,
-      resetData,
+      signIn: () => setSignedIn(true),
+      signOut: () => setSignedIn(false),
+
+      saveDish: (id: string | null, input: DishInput) =>
+        update((prev) => {
+          const { ingredients, ids } = resolveIngredients(prev.ingredients, input.ingredientNames)
+          const fields = { name: input.name, protein: input.protein, ingredientIds: ids }
+          const dishes: Dish[] = id
+            ? prev.dishes.map((dish) => (dish.id === id ? { ...dish, ...fields } : dish))
+            : [...prev.dishes, { id: createId(), isActive: true, ...fields }]
+          return { ...prev, ingredients, dishes }
+        }),
+
+      setDishActive: (id: string, isActive: boolean) =>
+        update((prev) => {
+          let next: AppData = {
+            ...prev,
+            dishes: prev.dishes.map((dish) => (dish.id === id ? { ...dish, isActive } : dish)),
+          }
+          if (isActive) return next
+          const currentWeek = toISODate(startOfWeek(new Date()))
+          for (const ref of getPendingDays(prev.plans, id, currentWeek)) {
+            next = withPlan(next, withDay(next.plans[ref.weekStart], ref.dayIndex, emptyDay()))
+          }
+          return next
+        }),
+
+      addIngredient: (name: string) =>
+        update((prev) => ({
+          ...prev,
+          ingredients: resolveIngredients(prev.ingredients, [name]).ingredients,
+        })),
+
+      renameIngredient: (id: string, name: string) =>
+        update((prev) => ({
+          ...prev,
+          ingredients: prev.ingredients.map((item) => (item.id === id ? { ...item, name } : item)),
+        })),
+
+      deleteIngredient: (id: string) =>
+        update((prev) => {
+          if (prev.dishes.some((dish) => dish.ingredientIds.includes(id))) return prev
+          return { ...prev, ingredients: prev.ingredients.filter((item) => item.id !== id) }
+        }),
+
+      replacePlan: (weekStart: string, dishIds: (string | null)[]) =>
+        update((prev) => {
+          if (prev.plans[weekStart]?.status === 'accepted') return prev
+          const days = Array.from({ length: DAYS_IN_PLAN }, (_, index) => ({
+            dishId: dishIds[index] ?? null,
+            cookedDishName: null,
+          }))
+          return withPlan(prev, { weekStart, status: 'draft', days })
+        }),
+
+      acceptPlan: (weekStart: string) =>
+        update((prev) => {
+          const plan = prev.plans[weekStart]
+          if (!plan?.days.some((day) => day.dishId)) return prev
+          return withPlan(prev, { ...plan, status: 'accepted' })
+        }),
+
+      setDayDish: (weekStart: string, dayIndex: number, dishId: string | null) =>
+        update((prev) => {
+          const plan: WeekPlan = prev.plans[weekStart] ?? {
+            weekStart,
+            status: 'draft',
+            days: Array.from({ length: DAYS_IN_PLAN }, emptyDay),
+          }
+          if (isCooked(plan.days[dayIndex])) return prev
+          const repeated = plan.days.some(
+            (day, index) => dishId !== null && index !== dayIndex && day.dishId === dishId,
+          )
+          if (repeated) return prev
+          return withPlan(prev, withDay(plan, dayIndex, { dishId, cookedDishName: null }))
+        }),
+
+      moveDay: (weekStart: string, from: number, to: number) =>
+        update((prev) => {
+          const plan = prev.plans[weekStart]
+          if (!plan || isCooked(plan.days[from]) || isCooked(plan.days[to])) return prev
+          return withPlan(prev, withDay(withDay(plan, from, plan.days[to]), to, plan.days[from]))
+        }),
+
+      markCooked: (weekStart: string, dayIndex: number) =>
+        update((prev) => {
+          const plan = prev.plans[weekStart]
+          const dish = prev.dishes.find((item) => item.id === plan?.days[dayIndex].dishId)
+          const isFuture = getDayDate(weekStart, dayIndex) > toISODate(new Date())
+          if (!plan || !dish || plan.status !== 'accepted' || isFuture) return prev
+          return withPlan(
+            prev,
+            withDay(plan, dayIndex, { dishId: dish.id, cookedDishName: dish.name }),
+          )
+        }),
+
+      unmarkCooked: (weekStart: string, dayIndex: number) =>
+        update((prev) => {
+          const plan = prev.plans[weekStart]
+          if (!plan) return prev
+          const { dishId } = plan.days[dayIndex]
+          return withPlan(prev, withDay(plan, dayIndex, { dishId, cookedDishName: null }))
+        }),
+
+      setExclusionWeeks: (exclusionWeeks: number) =>
+        update((prev) => ({ ...prev, settings: { exclusionWeeks } })),
     }),
-    [
-      data,
-      addDish,
-      updateDish,
-      deleteDish,
-      setPlan,
-      setDayDish,
-      markCooked,
-      unmarkCooked,
-      deleteHistoryEntry,
-      clearHistory,
-      setExclusionWeeks,
-      resetData,
-    ],
+    [update],
   )
 
+  const value = useMemo(
+    () => (data ? { data, signedIn, ...actions } : null),
+    [data, signedIn, actions],
+  )
+
+  if (!value) return fallback
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
 

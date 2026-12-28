@@ -1,30 +1,37 @@
 'use client'
 
-import { CalendarRange, History as HistoryIcon, Trash2 } from 'lucide-react'
+import { CalendarRange, ChevronDown, History as HistoryIcon, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { MeatChip } from '@/components/meat-chip'
+import { ConfirmSheet } from '@/components/confirm-sheet'
+import { ProteinChip } from '@/components/protein-chip'
 import { ViewHeader } from '@/components/view-header'
-import { formatHistoryDate, startOfDay } from '@/lib/dates'
+import { formatHistoryDate, getWeekKey, startOfDay } from '@/lib/dates'
+import { getHistory } from '@/lib/planner'
 import { useApp } from '@/lib/store'
 import type { HistoryEntry } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 export function HistoryView() {
-  const { data, deleteHistoryEntry } = useApp()
+  const { data, unmarkCooked } = useApp()
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [deleting, setDeleting] = useState<HistoryEntry | null>(null)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
 
   const today = startOfDay(new Date())
 
   const dishById = useMemo(
-    () => new Map((data?.dishes ?? []).map((dish) => [dish.id, dish])),
-    [data?.dishes],
+    () => new Map(data.dishes.map((dish) => [dish.id, dish])),
+    [data.dishes],
   )
 
+  const history = useMemo(() => getHistory(data.plans), [data.plans])
+
   const filtered = useMemo(() => {
-    return (data?.history ?? []).filter(
+    return history.filter(
       (entry) => (!from || entry.date >= from) && (!to || entry.date <= to),
     )
-  }, [data?.history, from, to])
+  }, [history, from, to])
 
   const groups = useMemo(() => {
     const map = new Map<string, HistoryEntry[]>()
@@ -33,12 +40,10 @@ export function HistoryView() {
       list.push(entry)
       map.set(entry.date, list)
     }
-    return Array.from(map.entries()).sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    return Array.from(map.entries())
   }, [filtered])
 
-  if (!data) return null
-
-  const total = data.history.length
+  const total = history.length
   const hasFilter = Boolean(from || to)
 
   return (
@@ -56,12 +61,26 @@ export function HistoryView() {
       />
 
       <div className="px-5">
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold">
+        <div className="rounded-2xl border border-border bg-card px-4">
+          <button
+            type="button"
+            onClick={() => setFilterOpen((value) => !value)}
+            aria-expanded={filterOpen}
+            aria-controls="history-filter"
+            className="flex min-h-12 w-full items-center gap-2 text-left text-sm font-semibold"
+          >
             <CalendarRange className="size-4 text-primary" aria-hidden="true" />
-            Filtrar por fechas
-          </div>
-          <div className="mt-3 flex flex-col gap-3">
+            <span className="flex-1">Filtrar por fechas</span>
+            {hasFilter ? <span className="text-xs text-primary">Activo</span> : null}
+            <ChevronDown
+              className={cn('size-4 transition-transform', filterOpen && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </button>
+          <div
+            id="history-filter"
+            className={cn('flex-col gap-3 pb-4 pt-1', filterOpen ? 'flex' : 'hidden')}
+          >
             <div className="min-w-0">
               <label htmlFor="history-from" className="block text-xs font-medium text-muted-foreground">
                 Desde
@@ -97,14 +116,14 @@ export function HistoryView() {
               />
             </div>
           </div>
-          {hasFilter ? (
+          {hasFilter && filterOpen ? (
             <button
               type="button"
               onClick={() => {
                 setFrom('')
                 setTo('')
               }}
-              className="mt-2 min-h-11 rounded-lg px-2 -ml-2 text-sm font-semibold text-primary transition hover:bg-accent"
+              className="mb-2 min-h-11 rounded-lg px-2 -ml-2 text-sm font-semibold text-primary transition hover:bg-accent"
             >
               Limpiar filtros
             </button>
@@ -151,22 +170,22 @@ export function HistoryView() {
                   const dish = dishById.get(entry.dishId)
                   return (
                     <li
-                      key={entry.id}
+                      key={entry.date}
                       className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card py-3 pl-4 pr-1.5"
                     >
                       <div className="min-w-0">
                         <p className="text-[15px] font-semibold leading-snug text-pretty">
                           {entry.dishName}
                         </p>
-                        {dish && dish.meat !== 'ninguna' ? (
+                        {dish?.protein ? (
                           <div className="mt-1">
-                            <MeatChip meat={dish.meat} />
+                            <ProteinChip protein={dish.protein} />
                           </div>
                         ) : null}
                       </div>
                       <button
                         type="button"
-                        onClick={() => deleteHistoryEntry(entry.id)}
+                        onClick={() => setDeleting(entry)}
                         aria-label={`Eliminar ${entry.dishName} del historial`}
                         className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
                       >
@@ -180,6 +199,22 @@ export function HistoryView() {
           ))}
         </div>
       )}
+
+      <ConfirmSheet
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        title={`¿Quitar «${deleting?.dishName ?? ''}» del historial?`}
+        description={
+          deleting && deleting.weekStart < getWeekKey(today)
+            ? 'El día quedará como no cocinado. Es de una semana pasada, así que no podrás volver a marcarlo.'
+            : 'El día quedará como no cocinado. Podrás volver a marcarlo desde Semana.'
+        }
+        confirmLabel="Quitar del historial"
+        destructive
+        onConfirm={() => {
+          if (deleting) unmarkCooked(deleting.weekStart, deleting.dayIndex)
+        }}
+      />
     </div>
   )
 }

@@ -1,22 +1,87 @@
-import { addDays, parseISODate, toISODate } from './dates'
-import { DAYS_IN_PLAN, type Dish, type HistoryEntry } from './types'
+import { addDays, addWeeks, parseISODate, toISODate } from './dates'
+import {
+  DAYS_IN_PLAN,
+  type Dish,
+  type HistoryEntry,
+  type PlanDay,
+  type WeekPlan,
+} from './types'
 
-export interface GenerateOptions {
-  dishes: Dish[]
-  history: HistoryEntry[]
-  weekKey: string
-  exclusionWeeks: number
-  includeSaturday: boolean
+type Plans = Record<string, WeekPlan>
+
+export interface PlanDayRef {
+  weekStart: string
+  dayIndex: number
 }
 
-export interface GenerateResult {
-  days: (string | null)[]
-  /** Platos fuera de la ventana de exclusión antes de generar. */
-  availableCount: number
-  /** No había suficientes platos fuera de la ventana de exclusión. */
-  reusedExcluded: boolean
-  /** Hay menos platos que días, así que algún plato se repite. */
-  repeatedInWeek: boolean
+export type GenerateResult =
+  | { ok: true; dishIds: (string | null)[] }
+  | { ok: false; available: number; needed: number }
+
+export function emptyDay(): PlanDay {
+  return { dishId: null, cookedDishName: null }
+}
+
+export function isCooked(day: PlanDay): boolean {
+  return day.cookedDishName !== null
+}
+
+export function getDayDate(weekStart: string, dayIndex: number): string {
+  return toISODate(addDays(parseISODate(weekStart), dayIndex))
+}
+
+/** Días cocinados, del más reciente al más antiguo (RN-28). */
+export function getHistory(plans: Plans): HistoryEntry[] {
+  const entries: HistoryEntry[] = []
+  for (const plan of Object.values(plans)) {
+    plan.days.forEach((day, dayIndex) => {
+      if (!day.dishId || day.cookedDishName === null) return
+      entries.push({
+        weekStart: plan.weekStart,
+        dayIndex,
+        date: getDayDate(plan.weekStart, dayIndex),
+        dishId: day.dishId,
+        dishName: day.cookedDishName,
+      })
+    })
+  }
+  return entries.sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/**
+ * Platos dentro de la ventana de exclusión (RN-22): los cocinados desde N semanas
+ * antes y los asignados en otras semanas que siguen vigentes (la actual o futuras).
+ */
+export function getExcludedDishIds(
+  plans: Plans,
+  weekStart: string,
+  exclusionWeeks: number,
+  currentWeekStart: string,
+): Set<string> {
+  const from = toISODate(addWeeks(parseISODate(weekStart), -exclusionWeeks))
+  const excluded = new Set<string>()
+  for (const plan of Object.values(plans)) {
+    if (plan.weekStart < from || plan.weekStart > weekStart) continue
+    const countsPlanned = plan.weekStart !== weekStart && plan.weekStart >= currentWeekStart
+    for (const day of plan.days) {
+      if (day.dishId && (countsPlanned || isCooked(day))) excluded.add(day.dishId)
+    }
+  }
+  return excluded
+}
+
+export function getCandidates(dishes: Dish[], excluded: Set<string>): Dish[] {
+  return dishes.filter((dish) => dish.isActive && !excluded.has(dish.id))
+}
+
+export function getNeededDays(includeSaturday: boolean): number {
+  return includeSaturday ? DAYS_IN_PLAN : DAYS_IN_PLAN - 1
+}
+
+export function missingDishesMessage(available: number, needed: number): string {
+  const missing = needed - available
+  const lead = missing === 1 ? 'Falta 1 plato' : `Faltan ${missing} platos`
+  return `${lead}: tienes ${available} disponibles y necesitas ${needed}.`
 }
 
 function shuffle<T>(items: T[]): T[] {
@@ -28,70 +93,29 @@ function shuffle<T>(items: T[]): T[] {
   return copy
 }
 
-/**
- * Platos preparados dentro de la ventana de exclusión: desde N semanas antes
- * del lunes de la semana planificada hasta el final de esa misma semana.
- */
-export function getExcludedDishIds(
-  history: HistoryEntry[],
-  weekKey: string,
-  exclusionWeeks: number,
-): Set<string> {
-  const monday = parseISODate(weekKey)
-  const from = toISODate(addDays(monday, -7 * exclusionWeeks))
-  const to = toISODate(addDays(monday, DAYS_IN_PLAN - 1))
-  const excluded = new Set<string>()
-  for (const entry of history) {
-    if (entry.date >= from && entry.date <= to) excluded.add(entry.dishId)
-  }
-  return excluded
-}
-
-export function getCandidates(
-  dishes: Dish[],
-  history: HistoryEntry[],
-  weekKey: string,
-  exclusionWeeks: number,
-): Dish[] {
-  const excluded = getExcludedDishIds(history, weekKey, exclusionWeeks)
-  return dishes.filter((dish) => !excluded.has(dish.id))
-}
-
-export function generatePlan(options: GenerateOptions): GenerateResult {
-  const { dishes, history, weekKey, exclusionWeeks, includeSaturday } = options
-  const excluded = getExcludedDishIds(history, weekKey, exclusionWeeks)
-
-  const pool = dishes.filter((dish) => !excluded.has(dish.id))
-  const excludedDishes = dishes.filter((dish) => excluded.has(dish.id))
-
-  const dayCount = includeSaturday ? DAYS_IN_PLAN : DAYS_IN_PLAN - 1
-  const days: (string | null)[] = Array.from({ length: DAYS_IN_PLAN }, () => null)
-
-  const queue = [...shuffle(pool), ...shuffle(excludedDishes)]
-  const repeatPool = shuffle(dishes)
-
-  let reusedExcluded = false
-  let repeatedInWeek = false
-
-  for (let index = 0; index < dayCount; index += 1) {
-    let dish: Dish | undefined = queue[index]
-
-    if (!dish && repeatPool.length > 0) {
-      repeatedInWeek = true
-      const previousId = index > 0 ? days[index - 1] : null
-      dish = repeatPool.find((item) => item.id !== previousId) ?? repeatPool[0]
-    }
-
-    if (!dish) continue
-
-    if (excluded.has(dish.id)) reusedExcluded = true
-    days[index] = dish.id
-  }
-
+/** Elige platos al azar sin repetir; si no alcanzan, no genera nada (RN-23). */
+export function generatePlan(candidates: Dish[], includeSaturday: boolean): GenerateResult {
+  const needed = getNeededDays(includeSaturday)
+  if (candidates.length < needed) return { ok: false, available: candidates.length, needed }
+  const picked = shuffle(candidates).slice(0, needed)
   return {
-    days,
-    availableCount: pool.length,
-    reusedExcluded,
-    repeatedInWeek,
+    ok: true,
+    dishIds: Array.from({ length: DAYS_IN_PLAN }, (_, index) => picked[index]?.id ?? null),
   }
+}
+
+/** Días no cocinados de la semana actual o siguientes con ese plato (RN-11). */
+export function getPendingDays(
+  plans: Plans,
+  dishId: string,
+  currentWeekStart: string,
+): PlanDayRef[] {
+  return Object.values(plans)
+    .filter((plan) => plan.weekStart >= currentWeekStart)
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+    .flatMap((plan) =>
+      plan.days.flatMap((day, dayIndex) =>
+        day.dishId === dishId && !isCooked(day) ? [{ weekStart: plan.weekStart, dayIndex }] : [],
+      ),
+    )
 }
