@@ -53,7 +53,8 @@ export function SettingsView() {
             Acerca de
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-pretty text-muted-foreground">
-            Menú Semanal 2.0 (muestra). Los datos son de ejemplo y vuelven al inicio al recargar.
+            Menú Semanal 2.0. Tus platos y planes se guardan en tu cuenta, así que los verás en cualquier
+            dispositivo donde entres.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-pretty text-muted-foreground">
             Para usarla como una app en el iPhone: abre esta página en Safari, toca Compartir y

@@ -39,7 +39,7 @@ Una PWA personal para planificar el almuerzo de lunes a viernes, con el sábado 
   - RLS por `user_id` en todas las tablas. Es obligatorio, porque la anon key es pública.
   - Las validaciones de negocio se hacen en el front. No hay triggers de respaldo.
 - **En producción** no hay datos de ejemplo ni importación desde localStorage, y desaparecen «Vaciar historial» y «Restablecer datos de ejemplo». El usuario registrará todo desde cero. Los datos mock solo existen durante la fase A (ver más abajo).
-- Las migraciones SQL se versionan en `supabase/migrations/`. La credencial va en `.env.local`, que ya está ignorado por `.gitignore`.
+- Las migraciones SQL se versionan en `supabase/migrations/`. Todo lo que se crea en la base de datos lleva el prefijo `wmp_` (por ejemplo, `wmp_dishes`), porque el proyecto de Supabase se comparte con otras apps. La credencial va en `.env.local`, que ya está ignorado por `.gitignore`.
 - **Ingredientes:**
   - catálogo propio, independiente de los platos, enlazado con ellos mediante `dish_ingredients`;
   - se comparan por un nombre normalizado, sin distinguir mayúsculas, tildes ni espacios sobrantes;

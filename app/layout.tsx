@@ -12,7 +12,7 @@ const jakarta = Plus_Jakarta_Sans({
 export const metadata: Metadata = {
   title: 'Menú Semanal',
   description:
-    'Planifica los almuerzos de la semana, guarda tus platos y consulta el historial. Tus datos se quedan en tu dispositivo.',
+    'Planifica los almuerzos de la semana, guarda tus platos y consulta el historial.',
   applicationName: 'Menú Semanal',
   appleWebApp: {
     capable: true,
