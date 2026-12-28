@@ -1,0 +1,60 @@
+'use client'
+
+import { Sheet } from '@/components/sheet'
+import { cn } from '@/lib/utils'
+
+interface ConfirmSheetProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  description: string
+  confirmLabel: string
+  onConfirm: () => void
+  destructive?: boolean
+}
+
+export function ConfirmSheet({
+  open,
+  onClose,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  destructive = false,
+}: ConfirmSheetProps) {
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onConfirm()
+              onClose()
+            }}
+            className={cn(
+              'min-h-12 w-full rounded-2xl px-4 text-[15px] font-semibold transition active:scale-[0.99]',
+              destructive
+                ? 'bg-destructive text-destructive-foreground'
+                : 'bg-primary text-primary-foreground',
+            )}
+          >
+            {confirmLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-12 w-full rounded-2xl border border-border bg-card px-4 text-[15px] font-semibold text-foreground transition hover:bg-muted"
+          >
+            Cancelar
+          </button>
+        </div>
+      }
+    >
+      <p className="text-[15px] leading-relaxed text-muted-foreground text-pretty">{description}</p>
+    </Sheet>
+  )
+}

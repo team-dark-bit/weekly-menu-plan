@@ -1,0 +1,25 @@
+import type { ReactNode } from 'react'
+
+interface ViewHeaderProps {
+  eyebrow: string
+  title: string
+  subtitle?: string
+  action?: ReactNode
+}
+
+export function ViewHeader({ eyebrow, title, subtitle, action }: ViewHeaderProps) {
+  return (
+    <header className="flex items-end justify-between gap-4 px-5 pb-5 pt-[calc(env(safe-area-inset-top)+1.5rem)]">
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-primary">{eyebrow}</p>
+        <h1 className="mt-1 text-[1.75rem] font-extrabold leading-tight tracking-tight text-balance">
+          {title}
+        </h1>
+        {subtitle ? (
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">{subtitle}</p>
+        ) : null}
+      </div>
+      {action}
+    </header>
+  )
+}
