@@ -1,6 +1,7 @@
 'use client'
 
 import { Info, LogOut, RotateCcw, X } from 'lucide-react'
+import { BackupSection } from '@/components/backup-section'
 import { Segmented } from '@/components/segmented'
 import { ViewHeader } from '@/components/view-header'
 import { signOut } from '@/lib/auth'
@@ -51,6 +52,8 @@ export function SettingsView({ onBack }: { onBack: () => void }) {
             className="mt-3"
           />
         </section>
+
+        <BackupSection />
 
         <button
           type="button"

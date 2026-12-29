@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { startOfWeek, toISODate } from './dates'
-import { isDemo, loadDemoData, saveDemoData } from './demo'
+import { exportDemoBackup, isDemo, loadDemoData, saveDemoData } from './demo'
 import { createId } from './id'
 import { cleanName, normalizeName } from './normalize'
 import { emptyDay, getDayDate, getPendingDays, isCooked } from './planner'
@@ -21,6 +21,7 @@ import type { Shortfall, ShoppingTarget } from './shopping'
 import {
   DAYS_IN_PLAN,
   type AppData,
+  type Backup,
   type Dish,
   type Ingredient,
   type PlanDay,
@@ -65,6 +66,9 @@ interface AppContextValue {
   markCooked: (weekStart: string, dayIndex: number) => void
   unmarkCooked: (weekStart: string, dayIndex: number) => void
   setExclusionWeeks: (weeks: number) => void
+  /** Copia de todo lo guardado; falla si no hay conexión. */
+  exportBackup: () => Promise<Backup>
+  markBackupSaved: (at: string) => void
   /** Ingredientes ya marcados que ahora usan más platos (RN-60). */
   shortfalls: Shortfall[]
   /** Los que vuelven a la lista se desmarcan; del resto se confirma que alcanza. */
@@ -457,8 +461,20 @@ export function AppProvider({
 
       setExclusionWeeks: (exclusionWeeks: number) =>
         apply((prev) => ({
-          next: { ...prev, settings: { exclusionWeeks } },
+          next: { ...prev, settings: { ...prev.settings, exclusionWeeks } },
           persist: () => repository.saveExclusionWeeks(exclusionWeeks),
+        })),
+
+      exportBackup: async () => {
+        // Primero termina de guardarse lo que esté en cola, para que entre en la copia.
+        await queueRef.current
+        return isDemo ? exportDemoBackup() : repository.exportBackup()
+      },
+
+      markBackupSaved: (at: string) =>
+        apply((prev) => ({
+          next: { ...prev, settings: { ...prev.settings, lastBackupAt: at } },
+          persist: () => repository.saveLastBackup(at),
         })),
 
       dismissShortfalls: () => setShortfalls([]),

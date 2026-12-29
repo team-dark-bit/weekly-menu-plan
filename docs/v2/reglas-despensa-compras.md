@@ -40,6 +40,7 @@ Continúa la numeración de `docs/v1/reglas-negocio.md`. Los apartados llevan le
   | **c** | Cambia entre «Queda poco» y «No hay» y ya está pendiente en Compras, o lo pide una semana aceptada | No pregunta; solo cambia el nivel |
   | **d** | Se acaba algo que ya estaba en «Listo» | No se considera: no pregunta y sigue en «Listo» hasta que termina la semana (RN-55) |
   | **e** | Pasa a «Hay» y estaba pendiente en Compras | Sale de Compras, porque ya no hace falta comprarlo |
+  | **f** | Se cierra la pregunta con la X o tocando fuera | Cancela el cambio: el producto vuelve al nivel anterior y Compras no cambia |
   | **f** | Pasa a «Hay» y está pendiente en una semana aceptada | Sigue pendiente: la semana la marca el usuario (RN-48) |
   | **g** | Se crea un producto en «Queda poco» o «No hay» | Pregunta igual que en a y b |
 
@@ -90,3 +91,8 @@ Continúa la numeración de `docs/v1/reglas-negocio.md`. Los apartados llevan le
 - **RN-56** Lo añadido a mano pertenece a la vista donde se añade (Cocina u Hogar). Si no se marca, sigue ahí hasta que se compre o se elimine, aunque cambie la semana.
 - **RN-57** Sustituida por RN-35 y RN-46: las vistas y los acordeones hacen innecesario el filtro.
 - **RN-58** Un producto sale **una sola vez** en Cocina. Si una semana aceptada ya lo tiene como ingrediente, pendiente o listo, no se repite en «Se está acabando».
+
+## Copia de seguridad
+- **RN-61** Ajustes incluye también «Descargar copia» (amplía RN-31). Guarda en un archivo todos los datos del usuario, con un número de versión del modelo.
+- **RN-62** Ajustes muestra cuándo se hizo la última copia. La fecha se guarda en la cuenta, así que es la misma en todos los dispositivos. A partir de 30 días recomienda hacer otra.
+- **RN-63** La copia se restaura solo con `supabase/restaurar-copia.sql`, no desde la app. Reemplaza todos los datos del usuario: se restaura todo o nada.

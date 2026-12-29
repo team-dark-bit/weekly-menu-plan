@@ -6,6 +6,7 @@ import {
   DAYS_IN_PLAN,
   DEFAULT_EXCLUSION_WEEKS,
   type AppData,
+  type Backup,
   type PlanStatus,
   type Product,
   type StockLevel,
@@ -96,7 +97,7 @@ function buildDemoData(): AppData {
     ingredients,
     dishes,
     plans: Object.fromEntries(plans.map((item) => [item.weekStart, item])),
-    settings: { exclusionWeeks: DEFAULT_EXCLUSION_WEEKS },
+    settings: { exclusionWeeks: DEFAULT_EXCLUSION_WEEKS, lastBackupAt: null },
     categories,
     products,
     weekMarks: [],
@@ -117,6 +118,17 @@ export async function loadDemoData(): Promise<AppData> {
 
 export async function saveDemoData(data: AppData): Promise<void> {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+}
+
+/** Solo sirve para probar la descarga: con la versión 0, el script de restaurar la rechaza. */
+export async function exportDemoBackup(): Promise<Backup> {
+  const { ingredients, dishes, products } = await loadDemoData()
+  return {
+    app: 'menu-semanal',
+    version: 0,
+    fecha: new Date().toISOString(),
+    tablas: { ingredients, dishes, products },
+  }
 }
 
 export function resetDemoData(): void {

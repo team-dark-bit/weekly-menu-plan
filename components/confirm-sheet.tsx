@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils'
 interface ConfirmSheetProps {
   open: boolean
   onClose: () => void
+  /** Al salir con la X, tocando fuera o con Escape, si no equivale al botón de cancelar. */
+  onDismiss?: () => void
   title: string
   description: string
   confirmLabel: string
@@ -17,6 +19,7 @@ interface ConfirmSheetProps {
 export function ConfirmSheet({
   open,
   onClose,
+  onDismiss,
   title,
   description,
   confirmLabel,
@@ -27,7 +30,10 @@ export function ConfirmSheet({
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        onDismiss?.()
+        onClose()
+      }}
       title={title}
       footer={
         <div className="flex flex-col gap-2">

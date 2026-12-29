@@ -6,6 +6,7 @@ import {
   DAYS_IN_PLAN,
   DEFAULT_EXCLUSION_WEEKS,
   type AppData,
+  type Backup,
   type Category,
   type Dish,
   type Ingredient,
@@ -233,7 +234,7 @@ export async function loadData(): Promise<AppData> {
       'week_start',
       'day_index',
     ]),
-    client().from(TABLES.settings).select('exclusion_weeks').maybeSingle(),
+    client().from(TABLES.settings).select('exclusion_weeks, last_backup_at').maybeSingle(),
     loadShopping(),
   ])
   if (settings.error) throw settings.error
@@ -269,7 +270,10 @@ export async function loadData(): Promise<AppData> {
       isActive: dish.is_active,
     })),
     plans,
-    settings: { exclusionWeeks: settings.data?.exclusion_weeks ?? DEFAULT_EXCLUSION_WEEKS },
+    settings: {
+      exclusionWeeks: settings.data?.exclusion_weeks ?? DEFAULT_EXCLUSION_WEEKS,
+      lastBackupAt: settings.data?.last_backup_at ?? null,
+    },
     ...shopping,
   }
 }
@@ -370,6 +374,20 @@ export async function saveExclusionWeeks(exclusionWeeks: number): Promise<void> 
     client()
       .from(TABLES.settings)
       .upsert({ exclusion_weeks: exclusionWeeks }, { onConflict: 'user_id' }),
+  )
+}
+
+export async function exportBackup(): Promise<Backup> {
+  const { data, error } = await client().rpc('wmp_export_backup')
+  if (error) throw error
+  return data as Backup
+}
+
+export async function saveLastBackup(lastBackupAt: string): Promise<void> {
+  await run(
+    client()
+      .from(TABLES.settings)
+      .upsert({ last_backup_at: lastBackupAt }, { onConflict: 'user_id' }),
   )
 }
 

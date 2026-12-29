@@ -39,6 +39,16 @@ export interface HistoryEntry {
 
 export interface Settings {
   exclusionWeeks: number
+  /** Fecha y hora de la última copia guardada, desde cualquier dispositivo (RN-62). */
+  lastBackupAt: string | null
+}
+
+/** Copia de seguridad, tal como la arma wmp_export_backup. */
+export interface Backup {
+  app: string
+  version: number
+  fecha: string
+  tablas: Record<string, unknown[]>
 }
 
 /** Nivel de un producto en casa (RN-40). */

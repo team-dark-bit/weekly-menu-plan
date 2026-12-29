@@ -20,6 +20,13 @@ import {
 import { useApp, type ProductInput } from '@/lib/store'
 import type { Product, StockLevel } from '@/lib/types'
 
+interface PendingQuestion {
+  id: string
+  name: string
+  level: StockLevel
+  previousLevel: StockLevel
+}
+
 /** Vista Despensa: todo lo que se controla en casa, por categoría (RN-35). */
 export function PantryPanel() {
   const { data, setProductLevel, saveProduct, deleteProduct, addToShopping } = useApp()
@@ -28,7 +35,7 @@ export function PantryPanel() {
   const [categoriesOpen, setCategoriesOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
   const [deleting, setDeleting] = useState<Product | null>(null)
-  const [asking, setAsking] = useState<{ id: string; name: string; level: StockLevel } | null>(null)
+  const [asking, setAsking] = useState<PendingQuestion | null>(null)
 
   const currentWeek = getWeekKey(new Date())
   const today = toISODate(new Date())
@@ -54,7 +61,9 @@ export function PantryPanel() {
     if (level === product.level) return
     const ask = shouldAskToBuy(data, product, level, currentWeek)
     setProductLevel(product.id, level)
-    if (ask) setAsking({ id: product.id, name: product.name, level })
+    if (ask) {
+      setAsking({ id: product.id, name: product.name, level, previousLevel: product.level })
+    }
   }
 
   const handleSave = (id: string, input: ProductInput) => {
@@ -76,7 +85,15 @@ export function PantryPanel() {
     }
     const ask = shouldAskToBuy(data, before, input.level, currentWeek)
     saveProduct(id, input)
-    if (ask) setAsking({ id, name: input.name, level: input.level })
+    if (ask) {
+      setAsking({ id, name: input.name, level: input.level, previousLevel: before.level })
+    }
+  }
+
+  /** Cerrar sin responder deshace el nivel, salvo que ya lo hayan cambiado en otro dispositivo. */
+  const undoLevel = () => {
+    const product = data.products.find((item) => item.id === asking?.id)
+    if (asking && product?.level === asking.level) setProductLevel(product.id, asking.previousLevel)
   }
 
   return (
@@ -189,6 +206,7 @@ export function PantryPanel() {
       <ConfirmSheet
         open={asking !== null}
         onClose={() => setAsking(null)}
+        onDismiss={undoLevel}
         title="¿Agregar a Compras?"
         description={
           asking
