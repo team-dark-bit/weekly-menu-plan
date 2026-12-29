@@ -3,9 +3,11 @@
 import { Plus, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Sheet } from '@/components/sheet'
-import { formatShortDay, getWeekKey, startOfDay } from '@/lib/dates'
+import { formatShortDay, formatWeekRange, getWeekKey, startOfDay, toISODate } from '@/lib/dates'
+import { isDemo } from '@/lib/demo'
 import { cleanName, normalizeName } from '@/lib/normalize'
 import { getDayDate, getPendingDays } from '@/lib/planner'
+import { getDishEditImpact, type DishEditImpact } from '@/lib/shopping'
 import { useApp } from '@/lib/store'
 import type { Dish } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -44,6 +46,8 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
   const [draft, setDraft] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  /** Semanas aceptadas que cambiarían al guardar (RN-49g). */
+  const [impact, setImpact] = useState<DishEditImpact[]>([])
 
   useEffect(() => {
     if (!open) return
@@ -57,6 +61,7 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
     setDraft('')
     setSubmitted(false)
     setConfirming(false)
+    setImpact([])
     // Solo al abrir: un cambio de datos no debe pisar lo que se está escribiendo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dish])
@@ -130,6 +135,22 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
     event.preventDefault()
     setSubmitted(true)
     if (!name.trim() || duplicate) return
+    // Sin la pestaña Compras no hay lista a la que avisar.
+    const changes =
+      dish && isDemo
+        ? getDishEditImpact(
+            data,
+            dish.id,
+            withIngredient(ingredients, draft),
+            getWeekKey(today),
+            toISODate(today),
+          )
+        : []
+    if (changes.length > 0) setImpact(changes)
+    else save()
+  }
+
+  const save = () => {
     saveDish(dish?.id ?? null, {
       name: cleanName(name),
       protein: cleanName(protein) || null,
@@ -177,6 +198,50 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
         <p className="mt-1 text-[15px] leading-relaxed text-pretty text-muted-foreground">
           Esos días quedarán vacíos. Los días ya cocinados no cambian.
         </p>
+      </Sheet>
+    )
+  }
+
+  if (impact.length > 0) {
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        title="Este plato está en un plan aceptado"
+        description="Al guardar cambiará la lista de Compras."
+        footer={
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={save}
+              className="min-h-12 w-full rounded-2xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground"
+            >
+              Guardar cambios
+            </button>
+            <button
+              type="button"
+              onClick={() => setImpact([])}
+              className="min-h-12 w-full rounded-2xl border border-border bg-card px-4 text-[15px] font-semibold"
+            >
+              Seguir editando
+            </button>
+          </div>
+        }
+      >
+        <ul className="flex flex-col gap-3 text-[15px] leading-relaxed">
+          {impact.map((item) => (
+            <li key={item.weekStart}>
+              <p className="font-semibold">Semana {formatWeekRange(item.weekStart)}</p>
+              {item.entering.length > 0 ? <p>Entra: {item.entering.join(', ')}</p> : null}
+              {item.leaving.length > 0 ? <p>Sale: {item.leaving.join(', ')}</p> : null}
+              {item.entering.length + item.leaving.length === 0 ? (
+                <p className="text-muted-foreground">
+                  No entra ni sale nada; solo cambia en cuántos platos se usa.
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       </Sheet>
     )
   }

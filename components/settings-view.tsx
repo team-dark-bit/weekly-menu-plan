@@ -1,9 +1,10 @@
 'use client'
 
-import { Info, LogOut } from 'lucide-react'
+import { Info, LogOut, RotateCcw, X } from 'lucide-react'
 import { Segmented } from '@/components/segmented'
 import { ViewHeader } from '@/components/view-header'
 import { signOut } from '@/lib/auth'
+import { isDemo, resetDemoData } from '@/lib/demo'
 import { useApp } from '@/lib/store'
 import { MAX_EXCLUSION_WEEKS, MIN_EXCLUSION_WEEKS } from '@/lib/types'
 
@@ -15,12 +16,25 @@ const WEEK_OPTIONS = Array.from(
   },
 )
 
-export function SettingsView() {
+export function SettingsView({ onBack }: { onBack: () => void }) {
   const { data, setExclusionWeeks } = useApp()
 
   return (
     <div>
-      <ViewHeader eyebrow="Preferencias" title="Ajustes" />
+      <ViewHeader
+        eyebrow="Preferencias"
+        title="Ajustes"
+        action={
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Cerrar ajustes"
+            className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-[22px]" aria-hidden="true" />
+          </button>
+        }
+      />
 
       <div className="flex flex-col gap-4 px-5">
         <section className="rounded-2xl border border-border bg-card p-4">
@@ -40,11 +54,15 @@ export function SettingsView() {
 
         <button
           type="button"
-          onClick={signOut}
+          onClick={isDemo ? resetDemoData : signOut}
           className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 text-left text-[15px] font-semibold transition hover:bg-muted"
         >
-          <LogOut className="size-[18px] text-primary" aria-hidden="true" />
-          Cerrar sesión
+          {isDemo ? (
+            <RotateCcw className="size-[18px] text-primary" aria-hidden="true" />
+          ) : (
+            <LogOut className="size-[18px] text-primary" aria-hidden="true" />
+          )}
+          {isDemo ? 'Restablecer datos de prueba' : 'Cerrar sesión'}
         </button>
 
         <section className="rounded-2xl border border-border bg-card p-4">

@@ -9,6 +9,7 @@ interface ConfirmSheetProps {
   title: string
   description: string
   confirmLabel: string
+  cancelLabel?: string
   onConfirm: () => void
   destructive?: boolean
 }
@@ -19,6 +20,7 @@ export function ConfirmSheet({
   title,
   description,
   confirmLabel,
+  cancelLabel = 'Cancelar',
   onConfirm,
   destructive = false,
 }: ConfirmSheetProps) {
@@ -49,7 +51,7 @@ export function ConfirmSheet({
             onClick={onClose}
             className="min-h-12 w-full rounded-2xl border border-border bg-card px-4 text-[15px] font-semibold text-foreground transition hover:bg-muted"
           >
-            Cancelar
+            {cancelLabel}
           </button>
         </div>
       }

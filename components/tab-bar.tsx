@@ -1,19 +1,24 @@
 'use client'
 
-import { CalendarDays, History, Settings, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { CalendarDays, History, ShoppingCart, UtensilsCrossed, type LucideIcon } from 'lucide-react'
+import { isDemo } from '@/lib/demo'
 import { cn } from '@/lib/utils'
 
-export type TabId = 'platos' | 'semana' | 'historial' | 'ajustes'
+export type TabId = 'platos' | 'semana' | 'historial' | 'compras'
 
 const TABS: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
   { id: 'platos', label: 'Platos', icon: UtensilsCrossed },
   { id: 'semana', label: 'Semana', icon: CalendarDays },
   { id: 'historial', label: 'Historial', icon: History },
-  { id: 'ajustes', label: 'Ajustes', icon: Settings },
+  { id: 'compras', label: 'Compras', icon: ShoppingCart },
 ]
 
+// Compras todavía no tiene tablas en Supabase: solo se ve en el modo de prueba.
+const VISIBLE_TABS = TABS.filter((item) => isDemo || item.id !== 'compras')
+
 interface TabBarProps {
-  tab: TabId
+  /** Null cuando se está en Ajustes. */
+  tab: TabId | null
   onChange: (tab: TabId) => void
 }
 
@@ -23,8 +28,11 @@ export function TabBar({ tab, onChange }: TabBarProps) {
       aria-label="Navegación principal"
       className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md border-t border-border bg-card/90 backdrop-blur-xl"
     >
-      <div className="grid grid-cols-4 px-2 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] pt-1.5">
-        {TABS.map((item) => {
+      <div
+        className="grid px-2 pb-[calc(env(safe-area-inset-bottom)+0.375rem)] pt-1.5"
+        style={{ gridTemplateColumns: `repeat(${VISIBLE_TABS.length}, minmax(0, 1fr))` }}
+      >
+        {VISIBLE_TABS.map((item) => {
           const active = item.id === tab
           const Icon = item.icon
           return (

@@ -65,20 +65,22 @@ export function WeekView() {
       <ViewHeader
         eyebrow="Planificador"
         title="Semana"
-        subtitle={formatWeekRange(weekKey)}
-        action={
-          <span
-            className={cn(
-              'shrink-0 rounded-full px-3 py-1 text-xs font-semibold',
-              accepted
-                ? 'bg-primary text-primary-foreground'
-                : plan
-                  ? 'bg-accent text-accent-foreground'
-                  : 'bg-secondary text-muted-foreground',
-            )}
-          >
-            {accepted ? 'Aceptado' : plan ? 'Borrador' : 'Sin plan'}
-          </span>
+        subtitle={
+          <>
+            {formatWeekRange(weekKey)}
+            <span
+              className={cn(
+                'ml-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                accepted
+                  ? 'bg-primary text-primary-foreground'
+                  : plan
+                    ? 'bg-accent text-accent-foreground'
+                    : 'bg-secondary text-muted-foreground',
+              )}
+            >
+              {accepted ? 'Aceptado' : plan ? 'Borrador' : 'Sin plan'}
+            </span>
+          </>
         }
       />
 

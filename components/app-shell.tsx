@@ -5,21 +5,25 @@ import { useState } from 'react'
 import { DishesView } from '@/components/dishes-view'
 import { HistoryView } from '@/components/history-view'
 import { LoginView } from '@/components/login-view'
+import { OpenSettingsContext } from '@/components/settings-button'
 import { SettingsView } from '@/components/settings-view'
+import { ShoppingView } from '@/components/shopping-view'
+import { ShortfallSheet } from '@/components/shortfall-sheet'
 import { TabBar, type TabId } from '@/components/tab-bar'
 import { WeekView } from '@/components/week-view'
 import { useSession } from '@/lib/auth'
+import { isDemo } from '@/lib/demo'
 import { AppProvider, useApp } from '@/lib/store'
 
 export function AppShell() {
   const session = useSession()
 
-  if (session === undefined) return <LoadingScreen />
-  if (session === null) return <LoginView />
+  if (!isDemo && session === undefined) return <LoadingScreen />
+  if (!isDemo && !session) return <LoginView />
 
   return (
     <AppProvider
-      key={session.user.id}
+      key={isDemo ? 'demo' : session?.user.id}
       fallback={<LoadingScreen />}
       renderError={(retry) => <LoadErrorScreen onRetry={retry} />}
     >
@@ -80,18 +84,33 @@ function SaveErrorNotice() {
 
 function Shell() {
   const [tab, setTab] = useState<TabId>('platos')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const renderView = () => {
+    if (settingsOpen) return <SettingsView onBack={() => setSettingsOpen(false)} />
+    if (tab === 'semana') return <WeekView />
+    if (tab === 'historial') return <HistoryView />
+    if (tab === 'compras') return <ShoppingView />
+    return <DishesView />
+  }
 
   return (
     <div className="min-h-dvh bg-secondary/70">
       <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col bg-background sm:border-x sm:border-border">
         <SaveErrorNotice />
         <main className="flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
-          {tab === 'platos' ? <DishesView /> : null}
-          {tab === 'semana' ? <WeekView /> : null}
-          {tab === 'historial' ? <HistoryView /> : null}
-          {tab === 'ajustes' ? <SettingsView /> : null}
+          <OpenSettingsContext.Provider value={() => setSettingsOpen(true)}>
+            {renderView()}
+          </OpenSettingsContext.Provider>
         </main>
-        <TabBar tab={tab} onChange={setTab} />
+        <ShortfallSheet />
+        <TabBar
+          tab={settingsOpen ? null : tab}
+          onChange={(next) => {
+            setTab(next)
+            setSettingsOpen(false)
+          }}
+        />
       </div>
     </div>
   )

@@ -117,6 +117,11 @@ export async function loadData(): Promise<AppData> {
     })),
     plans,
     settings: { exclusionWeeks: settings.data?.exclusion_weeks ?? DEFAULT_EXCLUSION_WEEKS },
+    // Compras todavía no tiene tablas: solo funciona en el modo de prueba.
+    categories: [],
+    products: [],
+    weekMarks: [],
+    manualItems: [],
   }
 }
 
