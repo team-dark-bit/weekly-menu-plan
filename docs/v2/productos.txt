@@ -1,0 +1,65 @@
+Listado para llenar la Despensa. Todos entran en «Hay»; después corriges el nivel en la app.
+Borra lo que no uses, cambia los nombres que quieras y agrega lo que falte (un producto por línea).
+(*) = ya es ingrediente de tus platos. Si cambias ese nombre, no se enlazará solo.
+
+COCINA
+Arroz (*)
+Fideos (*)
+Tallarines (*)
+Lentejas (*)
+Frejoles (*)
+Garbanzos (*)
+Trigo (*)
+Papa seca (*)
+Harina (*)
+Pan rallado (*)
+Ajo (*)
+Cebolla (*)
+Papa (*)
+Limón (*)
+Huevo (*)
+Leche (*)
+Mantequilla (*)
+Mayonesa (*)
+Sillao (*)
+Vinagre (*)
+Ají panca (*)
+Palillo (*)
+Orégano (*)
+Aceitunas (*)
+Aceite
+Sal
+Azúcar
+Pimienta
+Comino
+Avena
+Café
+Té o infusiones
+Atún en lata
+Papel aluminio
+
+LIMPIEZA
+Detergente de ropa
+Suavizante
+Lavavajillas
+Lejía
+Esponjas
+Paños de limpieza
+Papel toalla
+Bolsas de basura
+Ambientador
+
+CUIDADO PERSONAL
+Papel higiénico
+Jabón de manos
+Jabón de baño
+Champú
+Acondicionador
+Pasta dental
+Cepillo de dientes
+Hilo dental
+Desodorante
+Máquinas de afeitar
+Protector solar
+Toallas higiénicas
+Algodón

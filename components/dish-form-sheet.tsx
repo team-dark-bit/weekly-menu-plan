@@ -4,7 +4,6 @@ import { Plus, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Sheet } from '@/components/sheet'
 import { formatShortDay, formatWeekRange, getWeekKey, startOfDay, toISODate } from '@/lib/dates'
-import { isDemo } from '@/lib/demo'
 import { cleanName, normalizeName } from '@/lib/normalize'
 import { getDayDate, getPendingDays } from '@/lib/planner'
 import { getDishEditImpact, type DishEditImpact } from '@/lib/shopping'
@@ -135,9 +134,8 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
     event.preventDefault()
     setSubmitted(true)
     if (!name.trim() || duplicate) return
-    // Sin la pestaña Compras no hay lista a la que avisar.
     const changes =
-      dish && isDemo
+      dish
         ? getDishEditImpact(
             data,
             dish.id,

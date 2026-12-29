@@ -135,12 +135,9 @@ function resolveIngredients(ingredients: Ingredient[], names: string[]) {
   return { created, ids: [...ids] }
 }
 
-/** Cambio de Compras. Hasta que existan sus tablas solo se guarda en el modo de prueba. */
-function shoppingChange(next: AppData): Change {
-  return {
-    next,
-    persist: () => Promise.reject(new Error('Compras todavía no tiene tablas en Supabase')),
-  }
+/** Cambio de Compras o Despensa: guarda las diferencias. */
+function shoppingChange(prev: AppData, next: AppData): Change {
+  return { next, persist: () => repository.saveShoppingChanges(prev, next) }
 }
 
 function withProduct(data: AppData, id: string, update: (product: Product) => Product): AppData {
@@ -276,17 +273,19 @@ export function AppProvider({
             protein: input.protein,
             ingredientIds: ids,
           }
+          const next = shopping.linkProducts({
+            ...prev,
+            ingredients: [...prev.ingredients, ...created],
+            dishes: existing
+              ? prev.dishes.map((item) => (item.id === dish.id ? dish : item))
+              : [...prev.dishes, dish],
+          })
           return {
-            next: shopping.linkProducts({
-              ...prev,
-              ingredients: [...prev.ingredients, ...created],
-              dishes: existing
-                ? prev.dishes.map((item) => (item.id === dish.id ? dish : item))
-                : [...prev.dishes, dish],
-            }),
+            next,
             persist: async () => {
               await repository.insertIngredients(created)
               await repository.saveDish(dish, existing?.ingredientIds ?? [])
+              await repository.saveShoppingChanges(prev, next)
             },
           }
         }),
@@ -316,22 +315,35 @@ export function AppProvider({
         apply((prev) => {
           const { created } = resolveIngredients(prev.ingredients, [name])
           if (created.length === 0) return null
+          const next = shopping.linkProducts({
+            ...prev,
+            ingredients: [...prev.ingredients, ...created],
+          })
           return {
-            next: shopping.linkProducts({ ...prev, ingredients: [...prev.ingredients, ...created] }),
-            persist: () => repository.insertIngredients(created),
+            next,
+            persist: async () => {
+              await repository.insertIngredients(created)
+              await repository.saveShoppingChanges(prev, next)
+            },
           }
         }),
 
       renameIngredient: (id: string, name: string) =>
-        apply((prev) => ({
-          next: shopping.linkProducts({
+        apply((prev) => {
+          const next = shopping.linkProducts({
             ...prev,
             ingredients: prev.ingredients.map((item) =>
               item.id === id ? { ...item, name } : item,
             ),
-          }),
-          persist: () => repository.renameIngredient(id, name),
-        })),
+          })
+          return {
+            next,
+            persist: async () => {
+              await repository.renameIngredient(id, name)
+              await repository.saveShoppingChanges(prev, next)
+            },
+          }
+        }),
 
       deleteIngredient: (id: string) =>
         apply((prev) => {
@@ -424,7 +436,7 @@ export function AppProvider({
       saveCategory: (id: string | null, name: string) =>
         apply((prev) => {
           if (prev.categories.some((item) => item.id === id && item.isKitchen)) return null
-          return shoppingChange({
+          return shoppingChange(prev, {
             ...prev,
             categories: id
               ? prev.categories.map((item) => (item.id === id ? { ...item, name } : item))
@@ -437,7 +449,7 @@ export function AppProvider({
           const category = prev.categories.find((item) => item.id === id)
           if (!category || category.isKitchen) return null
           if (prev.products.some((item) => item.categoryId === id)) return null
-          return shoppingChange({
+          return shoppingChange(prev, {
             ...prev,
             categories: prev.categories.filter((item) => item.id !== id),
           })
@@ -456,29 +468,29 @@ export function AppProvider({
               ? prev.products.map((item) => (item.id === id ? base : item))
               : [...prev.products, base],
           })
-          return shoppingChange(
+          return shoppingChange(prev, 
             withProduct(linked, id, (product) => changeLevel(linked, product, level)),
           )
         }),
 
       deleteProduct: (id: string) =>
         apply((prev) =>
-          shoppingChange({ ...prev, products: prev.products.filter((item) => item.id !== id) }),
+          shoppingChange(prev, { ...prev, products: prev.products.filter((item) => item.id !== id) }),
         ),
 
       setProductLevel: (id: string, level: StockLevel) =>
         apply((prev) =>
-          shoppingChange(withProduct(prev, id, (product) => changeLevel(prev, product, level))),
+          shoppingChange(prev, withProduct(prev, id, (product) => changeLevel(prev, product, level))),
         ),
 
       addToShopping: (productId: string) =>
         apply((prev) =>
-          shoppingChange(withProduct(prev, productId, (item) => ({ ...item, shopping: null }))),
+          shoppingChange(prev, withProduct(prev, productId, (item) => ({ ...item, shopping: null }))),
         ),
 
       skipShopping: (productId: string) =>
         apply((prev) =>
-          shoppingChange(
+          shoppingChange(prev, 
             withProduct(prev, productId, (item) => ({
               ...item,
               shopping: { status: 'skipped', week: currentWeekStart(), levelChange: null },
@@ -488,7 +500,7 @@ export function AppProvider({
 
       addManualItem: (section: ShoppingSection, name: string) =>
         apply((prev) =>
-          shoppingChange({
+          shoppingChange(prev, {
             ...prev,
             manualItems: [...prev.manualItems, { id: createId(), name, section, doneWeek: null }],
           }),
@@ -496,20 +508,20 @@ export function AppProvider({
 
       deleteManualItem: (id: string) =>
         apply((prev) =>
-          shoppingChange({
+          shoppingChange(prev, {
             ...prev,
             manualItems: prev.manualItems.filter((item) => item.id !== id),
           }),
         ),
 
       checkItem: (target: ShoppingTarget) =>
-        apply((prev) => shoppingChange(shopping.checkItem(prev, target, currentWeekStart()))),
+        apply((prev) => shoppingChange(prev, shopping.checkItem(prev, target, currentWeekStart()))),
 
       uncheckItem: (target: ShoppingTarget) =>
-        apply((prev) => shoppingChange(shopping.uncheckItem(prev, target))),
+        apply((prev) => shoppingChange(prev, shopping.uncheckItem(prev, target))),
 
       setLevelOnCheck: (target: ShoppingTarget, level: StockLevel) =>
-        apply((prev) => shoppingChange(shopping.setLevelOnCheck(prev, target, level))),
+        apply((prev) => shoppingChange(prev, shopping.setLevelOnCheck(prev, target, level))),
     }),
     [apply],
   )
@@ -517,7 +529,7 @@ export function AppProvider({
   const resolveShortfalls = useCallback(
     (backToList: Shortfall[]) => {
       apply((prev) =>
-        shoppingChange(shopping.resolveShortfalls(prev, shortfalls, backToList)),
+        shoppingChange(prev, shopping.resolveShortfalls(prev, shortfalls, backToList)),
       )
       setShortfalls([])
     },

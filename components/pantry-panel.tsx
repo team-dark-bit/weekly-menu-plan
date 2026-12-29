@@ -2,6 +2,7 @@
 
 import { Plus, Tags } from 'lucide-react'
 import { useState } from 'react'
+import { Accordion } from '@/components/accordion'
 import { CategoriesSheet } from '@/components/categories-sheet'
 import { ConfirmSheet } from '@/components/confirm-sheet'
 import { LevelSelector } from '@/components/level-selector'
@@ -99,18 +100,22 @@ export function PantryPanel() {
             : 'Añade los productos que quieres controlar en casa'}
         </p>
       ) : (
-        <div className="flex flex-col gap-5 px-5 pb-20 pt-2">
+        <div className="mb-20 mt-2 border-y border-border bg-card">
           {groups.map(({ category, products }) => (
-            <section key={category.id}>
-              <h2 className="text-[15px] font-bold">{category.name}</h2>
-              <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-card">
+            <Accordion
+              key={category.id}
+              title={category.name}
+              summary={products.length === 1 ? '1 producto' : `${products.length} productos`}
+              forceOpen={needle !== ''}
+            >
+              <ul className="divide-y divide-border">
                 {products.map((product) => {
                   const skipped =
                     getProductStatus(product, currentWeek) === 'skipped' &&
                     !(product.ingredientId && covered.has(product.ingredientId))
                   const place = getShoppingPlace(data, product, currentWeek, today)
                   return (
-                    <li key={product.id} className="px-3 py-1.5">
+                    <li key={product.id} className="px-5 py-1.5">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -145,7 +150,7 @@ export function PantryPanel() {
                   )
                 })}
               </ul>
-            </section>
+            </Accordion>
           ))}
         </div>
       )}
@@ -187,7 +192,7 @@ export function PantryPanel() {
         title="¿Agregar a Compras?"
         description={
           asking
-            ? `${asking.name} está en «${levelLabel(asking.level)}». Si eliges «Ahora no», volverá a Compras el lunes si sigue haciendo falta.`
+            ? `${asking.name} está en «${levelLabel(asking.level)}». «Ahora no» lo aparta esta semana. El lunes volverá solo a Compras si sigue en «Queda poco» o «No hay».`
             : ''
         }
         confirmLabel="Agregar"

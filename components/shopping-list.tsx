@@ -4,6 +4,7 @@ import { CalendarCheck, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Accordion } from '@/components/accordion'
 import { ConfirmSheet } from '@/components/confirm-sheet'
+import { SearchField } from '@/components/search-field'
 import { Sheet } from '@/components/sheet'
 import { ShoppingLine } from '@/components/shopping-line'
 import { formatWeekRange, getWeekKey, toISODate } from '@/lib/dates'
@@ -55,6 +56,7 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
   const [unchecking, setUnchecking] = useState<Line | null>(null)
   const [leveling, setLeveling] = useState<ShoppingTarget | null>(null)
   const [draft, setDraft] = useState('')
+  const [query, setQuery] = useState('')
 
   const today = toISODate(new Date())
   const currentWeek = getWeekKey(new Date())
@@ -120,6 +122,17 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
   )
   const alreadyListed = pendingNames.has(normalizeName(draft))
 
+  const needle = normalizeName(query)
+  const searching = needle !== ''
+  const matches = (lines: Line[]) =>
+    lines.filter((line) => normalizeName(line.name).includes(needle))
+  // Al buscar solo quedan las secciones con resultados.
+  const isShown = (lines: Line[]) => !searching || matches(lines).length > 0
+  const nothingFound =
+    searching &&
+    ![...weekGroups, ...productGroups].some((group) => isShown(group.lines)) &&
+    !isShown(manualLines)
+
   const handleToggle = (line: Line) => {
     if (line.done) {
       setUnchecking(line)
@@ -167,7 +180,8 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
     return null
   }
 
-  const renderLines = (lines: Line[]) => {
+  const renderLines = (allLines: Line[]) => {
+    const lines = matches(allLines)
     const pending = lines.filter((line) => !line.done)
     const done = lines.filter((line) => line.done)
     const renderLine = (line: Line) => (
@@ -204,8 +218,18 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
 
   return (
     <>
-      <div className="border-t border-border bg-card">
-        {isKitchen && weekGroups.length === 0 ? (
+      <div className="px-5 pb-4">
+        <SearchField value={query} onChange={setQuery} label="Buscar en la lista por nombre" />
+      </div>
+
+      {nothingFound ? (
+        <p className="mx-5 rounded-3xl border border-dashed border-border bg-card px-6 py-8 text-center text-[15px] font-semibold text-balance">
+          Nada en la lista coincide con «{query.trim()}»
+        </p>
+      ) : null}
+
+      <div className={nothingFound ? 'hidden' : 'border-y border-border bg-card'}>
+        {isKitchen && weekGroups.length === 0 && !searching ? (
           <div className="flex items-center gap-3 border-b border-border px-5 py-4">
             <CalendarCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <p className="text-sm text-pretty text-muted-foreground">
@@ -220,6 +244,8 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
             title={group.title}
             summary={progress(group.lines)}
             defaultOpen={index === 0}
+            forceOpen={searching}
+            hidden={!isShown(group.lines)}
           >
             {group.lines.length > 0 ? (
               renderLines(group.lines)
@@ -230,11 +256,17 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
         ))}
 
         {productGroups.map((group) => (
-          <Accordion key={group.key} title={group.title} summary={progress(group.lines)}>
+          <Accordion
+            key={group.key}
+            title={group.title}
+            summary={progress(group.lines)}
+            forceOpen={searching}
+            hidden={!isShown(group.lines)}
+          >
             {renderLines(group.lines)}
           </Accordion>
         ))}
-        {productGroups.length === 0 ? (
+        {productGroups.length === 0 && !searching ? (
           <p className="border-b border-border px-5 py-4 text-sm text-pretty text-muted-foreground">
             {isKitchen
               ? 'No se está acabando nada más de Cocina.'
@@ -242,9 +274,14 @@ export function ShoppingList({ section }: { section: ShoppingSection }) {
           </p>
         ) : null}
 
-        <Accordion title="Añadido a mano" summary={progress(manualLines)}>
+        <Accordion
+          title="Añadido a mano"
+          summary={progress(manualLines)}
+          forceOpen={searching}
+          hidden={!isShown(manualLines)}
+        >
           {renderLines(manualLines)}
-          <form onSubmit={handleAdd} className="mt-1 px-5">
+          <form onSubmit={handleAdd} hidden={searching} className="mt-1 px-5 pb-2">
             <div className="flex gap-2">
               <input
                 value={draft}

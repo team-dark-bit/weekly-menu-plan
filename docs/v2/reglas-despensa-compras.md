@@ -22,6 +22,7 @@ Continúa la numeración de `docs/v1/reglas-negocio.md`. Los apartados llevan le
 
 ## Despensa
 - **RN-39** Un producto tiene nombre (obligatorio y único, normalizado), categoría y nivel.
+  - **a.** En la vista Despensa cada categoría es un acordeón que se puede plegar. Al buscar, se muestran abiertas las que tienen resultados.
 - **RN-40** Niveles: **Hay**, **Queda poco** y **No hay**. No se guardan cantidades.
 - **RN-41** El nivel se cambia a mano en cualquier momento, con un toque desde la Despensa.
 - **RN-42** Marcar un plato como cocinado **no** cambia la despensa.
@@ -57,6 +58,7 @@ Continúa la numeración de `docs/v1/reglas-negocio.md`. Los apartados llevan le
   - **b. Hogar:**
     1. un acordeón por categoría, con sus productos en «Queda poco» o «No hay»;
     2. «Añadido a mano».
+  - **c.** Cocina y Hogar tienen un buscador por nombre. Al buscar solo se ven las secciones con resultados; el avance sigue contando la sección entera.
 - **RN-47** Dentro de una semana, un ingrediente aparece una sola vez, con el número de platos que lo usan («en 3 platos»).
 - **RN-48** Los ingredientes de la semana se muestran siempre, esté como esté la despensa, y los marca el usuario. La línea no muestra el nivel de la despensa.
 - **RN-49** Los ingredientes sin marcar siguen al plan aceptado; los marcados se conservan.

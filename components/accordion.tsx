@@ -9,21 +9,26 @@ interface AccordionProps {
   /** Resumen a la derecha: «8 de 14» o el número de líneas. */
   summary?: string
   defaultOpen?: boolean
+  /** Se muestra abierto sin perder cómo lo dejó el usuario (p. ej. al buscar). */
+  forceOpen?: boolean
+  /** Oculta la sección sin perder cómo la dejó el usuario. */
+  hidden?: boolean
   children: ReactNode
 }
 
-export function Accordion({ title, summary, defaultOpen = true, children }: AccordionProps) {
-  const [open, setOpen] = useState(defaultOpen)
+export function Accordion({ title, summary, defaultOpen = true, forceOpen = false, hidden = false, children }: AccordionProps) {
+  const [expanded, setExpanded] = useState(defaultOpen)
+  const open = expanded || forceOpen
   const panelId = useId()
   return (
-    <section className="border-b border-border last:border-b-0">
+    <section hidden={hidden} className="border-b border-border last:border-b-0">
       <h2>
         <button
           type="button"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => setExpanded((value) => !value)}
           aria-expanded={open}
           aria-controls={panelId}
-          className="flex min-h-14 w-full items-center gap-3 px-5 text-left"
+          className="flex min-h-12 w-full items-center gap-3 bg-secondary px-5 text-left"
         >
           <span className="min-w-0 flex-1 text-[15px] font-bold">{title}</span>
           {summary ? (
@@ -40,7 +45,7 @@ export function Accordion({ title, summary, defaultOpen = true, children }: Acco
           />
         </button>
       </h2>
-      <div id={panelId} hidden={!open} className="pb-3">
+      <div id={panelId} hidden={!open} className="py-2">
         {children}
       </div>
     </section>

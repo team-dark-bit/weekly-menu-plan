@@ -5,10 +5,17 @@ import {
   DAYS_IN_PLAN,
   DEFAULT_EXCLUSION_WEEKS,
   type AppData,
+  type Category,
   type Dish,
   type Ingredient,
+  type LevelChange,
+  type ManualItem,
   type PlanDay,
   type PlanStatus,
+  type Product,
+  type ShoppingSection,
+  type StockLevel,
+  type WeekMark,
 } from './types'
 
 /**
@@ -23,6 +30,10 @@ const TABLES = {
   weekPlans: 'wmp_week_plans',
   planDays: 'wmp_plan_days',
   settings: 'wmp_user_settings',
+  categories: 'wmp_categories',
+  products: 'wmp_products',
+  weekMarks: 'wmp_week_marks',
+  manualItems: 'wmp_manual_items',
 } as const
 
 /** Menor que el máximo de filas por respuesta de la API (1000 por defecto). */
@@ -56,8 +67,128 @@ async function fetchAll<Row>(table: string, columns: string, orderBy: string[]):
   }
 }
 
+interface LevelChangeRow {
+  level_from: StockLevel | null
+  level_to: StockLevel | null
+}
+
+interface CategoryRow {
+  id: string
+  name: string
+  is_kitchen: boolean
+}
+
+interface ProductRow extends LevelChangeRow {
+  id: string
+  name: string
+  category_id: string
+  level: StockLevel
+  ingredient_id: string | null
+  shopping_status: 'done' | 'skipped' | null
+  shopping_week: string | null
+}
+
+interface WeekMarkRow extends LevelChangeRow {
+  week_start: string
+  ingredient_id: string
+  dish_count: number
+}
+
+interface ManualItemRow {
+  id: string
+  name: string
+  section: ShoppingSection
+  done_week: string | null
+}
+
+function toLevelChange(row: LevelChangeRow): LevelChange | null {
+  return row.level_from && row.level_to ? { from: row.level_from, to: row.level_to } : null
+}
+
+function fromLevelChange(change: LevelChange | null | undefined): LevelChangeRow {
+  return { level_from: change?.from ?? null, level_to: change?.to ?? null }
+}
+
+function fetchCategories(): Promise<CategoryRow[]> {
+  return fetchAll<CategoryRow>(TABLES.categories, 'id, name, is_kitchen', ['created_at', 'id'])
+}
+
+/** La primera vez crea las categorías iniciales (RN-36). */
+async function loadCategories(): Promise<Category[]> {
+  let rows = await fetchCategories()
+  if (rows.length === 0) {
+    await run(
+      client()
+        .from(TABLES.categories)
+        .upsert(
+          ['Cocina', 'Limpieza', 'Cuidado personal'].map((name) => ({
+            name,
+            is_kitchen: name === 'Cocina',
+          })),
+          { onConflict: 'user_id,name_normalized', ignoreDuplicates: true },
+        ),
+    )
+    rows = await fetchCategories()
+  }
+  return rows
+    .map((row) => ({ id: row.id, name: row.name, isKitchen: row.is_kitchen }))
+    .sort((a, b) => Number(b.isKitchen) - Number(a.isKitchen))
+}
+
+async function loadShopping(): Promise<
+  Pick<AppData, 'categories' | 'products' | 'weekMarks' | 'manualItems'>
+> {
+  const [categories, products, weekMarks, manualItems] = await Promise.all([
+    loadCategories(),
+    fetchAll<ProductRow>(
+      TABLES.products,
+      'id, name, category_id, level, ingredient_id, shopping_status, shopping_week, level_from, level_to',
+      ['id'],
+    ),
+    fetchAll<WeekMarkRow>(
+      TABLES.weekMarks,
+      'week_start, ingredient_id, dish_count, level_from, level_to',
+      ['week_start', 'ingredient_id'],
+    ),
+    fetchAll<ManualItemRow>(TABLES.manualItems, 'id, name, section, done_week', [
+      'created_at',
+      'id',
+    ]),
+  ])
+  return {
+    categories,
+    products: products.map((row) => ({
+      id: row.id,
+      name: row.name,
+      categoryId: row.category_id,
+      level: row.level,
+      ingredientId: row.ingredient_id,
+      shopping:
+        row.shopping_status && row.shopping_week
+          ? {
+              status: row.shopping_status,
+              week: row.shopping_week,
+              levelChange: toLevelChange(row),
+            }
+          : null,
+    })),
+    weekMarks: weekMarks.map((row) => ({
+      weekStart: row.week_start,
+      ingredientId: row.ingredient_id,
+      dishCount: row.dish_count,
+      levelChange: toLevelChange(row),
+    })),
+    manualItems: manualItems.map((row) => ({
+      id: row.id,
+      name: row.name,
+      section: row.section,
+      doneWeek: row.done_week,
+    })),
+  }
+}
+
 export async function loadData(): Promise<AppData> {
-  const [ingredients, dishes, links, weeks, days, settings] = await Promise.all([
+  const [ingredients, dishes, links, weeks, days, settings, shopping] = await Promise.all([
     fetchAll<Ingredient>(TABLES.ingredients, 'id, name', ['id']),
     fetchAll<{ id: string; name: string; protein: string | null; is_active: boolean }>(
       TABLES.dishes,
@@ -82,6 +213,7 @@ export async function loadData(): Promise<AppData> {
       'day_index',
     ]),
     client().from(TABLES.settings).select('exclusion_weeks').maybeSingle(),
+    loadShopping(),
   ])
   if (settings.error) throw settings.error
 
@@ -117,11 +249,7 @@ export async function loadData(): Promise<AppData> {
     })),
     plans,
     settings: { exclusionWeeks: settings.data?.exclusion_weeks ?? DEFAULT_EXCLUSION_WEEKS },
-    // Compras todavía no tiene tablas: solo funciona en el modo de prueba.
-    categories: [],
-    products: [],
-    weekMarks: [],
-    manualItems: [],
+    ...shopping,
   }
 }
 
@@ -221,5 +349,94 @@ export async function saveExclusionWeeks(exclusionWeeks: number): Promise<void> 
     client()
       .from(TABLES.settings)
       .upsert({ exclusion_weeks: exclusionWeeks }, { onConflict: 'user_id' }),
+  )
+}
+
+/** Elementos nuevos o distintos, y los que ya no están. */
+function diff<Item>(before: Item[], after: Item[], keyOf: (item: Item) => string) {
+  const previous = new Map(before.map((item) => [keyOf(item), JSON.stringify(item)]))
+  const keys = new Set(after.map(keyOf))
+  return {
+    changed: after.filter((item) => previous.get(keyOf(item)) !== JSON.stringify(item)),
+    removed: before.filter((item) => !keys.has(keyOf(item))),
+  }
+}
+
+async function upsertRows(table: string, rows: object[], onConflict = 'id'): Promise<void> {
+  if (rows.length > 0) await run(client().from(table).upsert(rows, { onConflict }))
+}
+
+async function deleteRows(table: string, items: { id: string }[]): Promise<void> {
+  if (items.length === 0) return
+  await run(
+    client()
+      .from(table)
+      .delete()
+      .in(
+        'id',
+        items.map((item) => item.id),
+      ),
+  )
+}
+
+/** Guarda solo lo que ha cambiado de Compras y Despensa entre los dos estados. */
+export async function saveShoppingChanges(before: AppData, after: AppData): Promise<void> {
+  const byId = (item: { id: string }) => item.id
+  const categories = diff<Category>(before.categories, after.categories, byId)
+  const products = diff<Product>(before.products, after.products, byId)
+  const manualItems = diff<ManualItem>(before.manualItems, after.manualItems, byId)
+  const weekMarks = diff<WeekMark>(
+    before.weekMarks,
+    after.weekMarks,
+    (mark) => `${mark.weekStart}/${mark.ingredientId}`,
+  )
+
+  await upsertRows(
+    TABLES.categories,
+    categories.changed.map(({ id, name, isKitchen }) => ({ id, name, is_kitchen: isKitchen })),
+  )
+  await deleteRows(TABLES.products, products.removed)
+  await upsertRows(
+    TABLES.products,
+    products.changed.map((item) => ({
+      id: item.id,
+      name: item.name,
+      category_id: item.categoryId,
+      level: item.level,
+      ingredient_id: item.ingredientId,
+      shopping_status: item.shopping?.status ?? null,
+      shopping_week: item.shopping?.week ?? null,
+      ...fromLevelChange(item.shopping?.levelChange),
+    })),
+  )
+  await deleteRows(TABLES.categories, categories.removed)
+  for (const mark of weekMarks.removed) {
+    await run(
+      client()
+        .from(TABLES.weekMarks)
+        .delete()
+        .eq('week_start', mark.weekStart)
+        .eq('ingredient_id', mark.ingredientId),
+    )
+  }
+  await upsertRows(
+    TABLES.weekMarks,
+    weekMarks.changed.map((mark) => ({
+      week_start: mark.weekStart,
+      ingredient_id: mark.ingredientId,
+      dish_count: mark.dishCount,
+      ...fromLevelChange(mark.levelChange),
+    })),
+    'user_id,week_start,ingredient_id',
+  )
+  await deleteRows(TABLES.manualItems, manualItems.removed)
+  await upsertRows(
+    TABLES.manualItems,
+    manualItems.changed.map(({ id, name, section, doneWeek }) => ({
+      id,
+      name,
+      section,
+      done_week: doneWeek,
+    })),
   )
 }
