@@ -92,6 +92,9 @@ interface Change {
 
 const UNIQUE_VIOLATION = '23505'
 
+/** Un mismo guardado puede tocar varias filas: se espera un poco y se carga una vez. */
+const REMOTE_CHANGE_DELAY_MS = 300
+
 const AppContext = createContext<AppContextValue | null>(null)
 
 function withPlan(data: AppData, plan: WeekPlan): AppData {
@@ -190,18 +193,29 @@ export function AppProvider({
   /** Cambia con cada acción o fallo; descarta cargas y guardados que ya no valen. */
   const versionRef = useRef(0)
   const epochRef = useRef(0)
+  /** Solo cuenta la última carga pedida: una anterior puede llegar después y ser más vieja. */
+  const loadRef = useRef(0)
+  /** Hay cambios por cargar que esperan a que termine la cola de guardado. */
+  const staleRef = useRef(false)
 
   const show = useCallback((next: AppData) => {
     currentRef.current = next
     setData(next)
   }, [])
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async function load(): Promise<void> {
+    if (pendingRef.current > 0) {
+      staleRef.current = true
+      return
+    }
+    staleRef.current = false
     const version = versionRef.current
+    const id = ++loadRef.current
     try {
       const loaded = await (isDemo ? loadDemoData() : repository.loadData())
+      if (id !== loadRef.current) return
       // Si se ha cambiado algo mientras cargaba, esa copia ya es antigua.
-      if (version !== versionRef.current || pendingRef.current > 0) return
+      if (version !== versionRef.current) return load()
       savedRef.current = loaded
       show(loaded)
       setLoadFailed(false)
@@ -213,12 +227,28 @@ export function AppProvider({
 
   useEffect(() => {
     void reload()
-    // Al volver a la app puede haber cambios hechos en otro dispositivo.
+    // Al volver a la app o recuperar la conexión puede haber cambios de otro dispositivo.
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && pendingRef.current === 0) void reload()
+      if (document.visibilityState === 'visible') void reload()
     }
+    const handleOnline = () => void reload()
     document.addEventListener('visibilitychange', handleVisibility)
-    return () => document.removeEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('online', handleOnline)
+
+    // Con la app abierta, cada cambio guardado en otro dispositivo llega como aviso.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const unsubscribe = isDemo
+      ? undefined
+      : repository.subscribeToChanges(() => {
+          clearTimeout(timer)
+          timer = setTimeout(() => void reload(), REMOTE_CHANGE_DELAY_MS)
+        })
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('online', handleOnline)
+      clearTimeout(timer)
+      unsubscribe?.()
+    }
   }, [reload])
 
   /** Aplica el cambio en pantalla y lo pone en cola; null significa «sin cambios». */
@@ -252,7 +282,7 @@ export function AppProvider({
           pendingRef.current -= 1
         }
         // Un guardado en varios pasos puede haber quedado a medias.
-        if (failed) await reload()
+        if (failed || staleRef.current) void reload()
       })
     },
     [reload, show],

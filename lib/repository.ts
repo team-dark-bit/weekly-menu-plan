@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { createId } from './id'
 import { emptyDay } from './planner'
 import { supabase } from './supabase'
 import {
@@ -47,6 +48,26 @@ export interface PlanDayChange {
 function client(): SupabaseClient {
   if (!supabase) throw new Error('Falta configurar Supabase en .env.local')
   return supabase
+}
+
+/**
+ * Avisa cuando otro dispositivo (o este) guarda un cambio, y también al conectar o
+ * reconectar, por si hubo cambios mientras tanto. Devuelve cómo dejar de escuchar.
+ */
+export function subscribeToChanges(onChange: () => void): () => void {
+  const channel = client().channel(`menu-${createId()}`, {
+    config: { postgres_changes_options: { wait: true } },
+  })
+  // Tabla por tabla: el proyecto de Supabase se comparte con otras apps.
+  for (const table of Object.values(TABLES)) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+  }
+  channel.subscribe((status) => {
+    if (status === 'SUBSCRIBED') onChange()
+  })
+  return () => {
+    void client().removeChannel(channel)
+  }
 }
 
 async function run(request: PromiseLike<{ error: unknown }>): Promise<void> {
