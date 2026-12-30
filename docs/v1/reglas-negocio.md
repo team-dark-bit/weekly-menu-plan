@@ -2,6 +2,8 @@
 
 Arquitectura: front (Next.js PWA) → Supabase directo. Sin backend propio, sin datos de ejemplo, sin importación de localStorage.
 
+Continúa en `docs/v2/reglas-despensa-compras.md`, que amplía o cambia algunas de estas reglas. Si se contradicen, manda la v2.
+
 ## Generales
 - **RG-01** Cada usuario solo ve y modifica sus propios datos (Supabase Auth con correo y contraseña + RLS por `user_id`).
 - **RG-02** Los nombres se comparan **normalizados**: se ignoran mayúsculas, tildes y espacios sobrantes ("Cebolla " = "cebolla").
@@ -13,7 +15,7 @@ Arquitectura: front (Next.js PWA) → Supabase directo. Sin backend propio, sin 
 - **RN-03** Se crea desde el formulario de plato (autocompletado o «Crear "xxx"») o desde la pantalla de Ingredientes.
 - **RN-04** Se puede **renombrar**. El cambio se refleja en todos los platos que lo usan. El nombre nuevo debe seguir siendo único.
 - **RN-05** Solo se puede eliminar si **ningún plato** lo usa. La pantalla muestra «Usado en N platos» y, si N > 0, el botón de eliminar queda deshabilitado.
-- **RN-05b** Pantalla Ingredientes: selector «Platos | Ingredientes» en la parte superior de la pestaña Platos. Incluye listado, búsqueda, crear, renombrar y eliminar.
+- **RN-05b** Pantalla Ingredientes: selector «Platos | Ingredientes» (ampliado en RN-66) en la parte superior de la pestaña Platos. Incluye listado, búsqueda, crear, renombrar y eliminar.
 
 ## Platos
 - **RN-06** El nombre es obligatorio y único por usuario (normalizado). Mientras se escribe, se muestran los platos parecidos. Si coincide exactamente con uno existente, no se puede guardar.
@@ -59,11 +61,11 @@ Arquitectura: front (Next.js PWA) → Supabase directo. Sin backend propio, sin 
 
 ## Ajustes
 - **RN-30** Ventana de exclusión por defecto: de 1 a 4 semanas, con valor inicial 2. Hay un solo registro por usuario, que se crea la primera vez que se usa.
-- **RN-31** Ajustes contiene: ventana de exclusión, «Cerrar sesión» y «Acerca de». Se eliminan «Vaciar historial» y «Restablecer datos de ejemplo».
+- **RN-31** Ajustes contiene: ventana de exclusión, «Cerrar sesión» y «Acerca de». Se eliminan «Vaciar historial» y «Restablecer datos de ejemplo». Ampliada en RN-61 y RN-62 (copia de seguridad).
 
 ## Historial: qué se guarda
 - **RN-32** De un día cocinado solo se guarda una copia del **nombre** del plato (RN-27). Si el historial muestra la proteína, es la que tiene el plato ahora.
 
 ## Fuera de esta iteración
-- Lista de compras: pendiente decidir si va en una pestaña aparte, si se marca con uno o dos estados y si existen ingredientes «básicos».
-- Offline con service worker, despensa, cantidades, sincronización compartida, notificaciones.
+- Offline con service worker, cantidades y notificaciones.
+- La lista de compras, la despensa y el uso compartido ya existen: ver la v2.
