@@ -6,6 +6,7 @@
 -- No es una migración: se ejecuta a mano en el SQL Editor. Allí, no en este archivo:
 --   1. en owner_email, pon el correo de tu usuario;
 --   2. en backup_text, pega todo el contenido del archivo .json en lugar del texto de ejemplo.
+-- Acepta copias de la versión 1 (proteína como texto en cada plato) y 2 (lista de proteínas).
 -- Se restaura todo o nada: si algo falla, los datos actuales quedan como estaban.
 
 do $restaurar$
@@ -31,12 +32,16 @@ begin
   if backup ->> 'app' is distinct from 'menu-semanal' then
     raise exception 'El archivo no es una copia de Menú Semanal';
   end if;
-  if backup ->> 'version' is distinct from '1' then
+  if coalesce(backup ->> 'version', '') not in ('1', '2') then
     raise exception 'Este script no sabe restaurar la versión % de la copia', backup ->> 'version';
   end if;
   tables := backup -> 'tablas';
+  -- La versión 1 no tenía lista de proteínas: sale del texto de cada plato, más abajo.
+  if backup ->> 'version' = '1' then
+    tables := tables || '{"wmp_proteins": []}';
+  end if;
   foreach table_name in array array[
-    'wmp_ingredients', 'wmp_dishes', 'wmp_dish_ingredients', 'wmp_week_plans', 'wmp_plan_days',
+    'wmp_ingredients', 'wmp_proteins', 'wmp_dishes', 'wmp_dish_ingredients', 'wmp_week_plans', 'wmp_plan_days',
     'wmp_user_settings', 'wmp_categories', 'wmp_products', 'wmp_week_marks', 'wmp_manual_items'
   ] loop
     if jsonb_typeof(tables -> table_name) is distinct from 'array' then
@@ -52,6 +57,7 @@ begin
   delete from public.wmp_categories where user_id = owner_id;
   delete from public.wmp_dish_ingredients where user_id = owner_id;
   delete from public.wmp_dishes where user_id = owner_id;
+  delete from public.wmp_proteins where user_id = owner_id;
   delete from public.wmp_ingredients where user_id = owner_id;
   delete from public.wmp_user_settings where user_id = owner_id;
 
@@ -60,10 +66,28 @@ begin
   from jsonb_to_recordset(tables -> 'wmp_ingredients')
     as t (id uuid, name text, created_at timestamptz);
 
-  insert into public.wmp_dishes (user_id, id, name, protein, is_active, created_at)
-  select owner_id, id, name, protein, is_active, created_at
+  insert into public.wmp_proteins (user_id, id, name, created_at)
+  select owner_id, id, name, created_at
+  from jsonb_to_recordset(tables -> 'wmp_proteins')
+    as t (id uuid, name text, created_at timestamptz);
+
+  -- Solo en la versión 1. Si hay varias formas de escribirla, queda la más usada.
+  insert into public.wmp_proteins (user_id, name)
+  select distinct on (public.wmp_normalize_name(protein)) owner_id, btrim(protein)
+  from jsonb_to_recordset(tables -> 'wmp_dishes') as t (protein text)
+  where protein is not null
+  group by btrim(protein), public.wmp_normalize_name(protein)
+  order by public.wmp_normalize_name(protein), count(*) desc, btrim(protein);
+
+  insert into public.wmp_dishes (user_id, id, name, protein_id, is_active, created_at)
+  select owner_id, t.id, t.name, coalesce(t.protein_id, protein.id), t.is_active, t.created_at
   from jsonb_to_recordset(tables -> 'wmp_dishes')
-    as t (id uuid, name text, protein text, is_active boolean, created_at timestamptz);
+    as t (
+      id uuid, name text, protein text, protein_id uuid, is_active boolean, created_at timestamptz
+    )
+  left join public.wmp_proteins as protein
+    on protein.user_id = owner_id
+    and protein.name_normalized = public.wmp_normalize_name(t.protein);
 
   insert into public.wmp_dish_ingredients (user_id, dish_id, ingredient_id)
   select owner_id, dish_id, ingredient_id
@@ -123,6 +147,7 @@ $restaurar$;
 select
   (select count(*) from public.wmp_dishes) as platos,
   (select count(*) from public.wmp_ingredients) as ingredientes,
+  (select count(*) from public.wmp_proteins) as proteinas,
   (select count(*) from public.wmp_week_plans) as semanas,
   (select count(*) from public.wmp_plan_days where cooked_dish_name is not null) as dias_cocinados,
   (select count(*) from public.wmp_products) as productos;

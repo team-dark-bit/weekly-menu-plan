@@ -19,7 +19,8 @@ import {
  */
 export const isDemo = process.env.NEXT_PUBLIC_DEMO === '1'
 
-const STORAGE_KEY = 'menu-semanal:demo'
+/** Cambia cuando cambia la forma de los datos: los de prueba anteriores se descartan. */
+const STORAGE_KEY = 'menu-semanal:demo:2'
 
 const DISHES: [name: string, protein: string | null, ingredients: string[]][] = [
   ['Ají de gallina', 'Pollo', ['Pollo', 'Ají amarillo', 'Leche', 'Pan', 'Cebolla', 'Arroz']],
@@ -51,10 +52,14 @@ const PRODUCTS: [category: string, name: string, level: StockLevel][] = [
 function buildDemoData(): AppData {
   const names = [...new Set(DISHES.flatMap(([, , ingredients]) => ingredients))]
   const ingredients = names.map((name) => ({ id: createId(), name }))
+  const proteins = [...new Set(DISHES.flatMap(([, protein]) => protein ?? []))].map((name) => ({
+    id: createId(),
+    name,
+  }))
   const dishes = DISHES.map(([name, protein, used]) => ({
     id: createId(),
     name,
-    protein,
+    proteinId: proteins.find((item) => item.name === protein)?.id ?? null,
     ingredientIds: ingredients.filter((item) => used.includes(item.name)).map((item) => item.id),
     isActive: true,
   }))
@@ -95,6 +100,7 @@ function buildDemoData(): AppData {
 
   return linkProducts({
     ingredients,
+    proteins,
     dishes,
     plans: Object.fromEntries(plans.map((item) => [item.weekStart, item])),
     settings: { exclusionWeeks: DEFAULT_EXCLUSION_WEEKS, lastBackupAt: null },

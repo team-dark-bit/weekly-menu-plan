@@ -176,7 +176,7 @@ export function WeekView() {
                             {name}
                           </p>
                           <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            {dish?.protein ? <ProteinChip protein={dish.protein} /> : null}
+                            {dish?.proteinId ? <ProteinChip proteinId={dish.proteinId} /> : null}
                             {isToday ? (
                               <span className="text-xs font-semibold text-primary">Hoy</span>
                             ) : null}

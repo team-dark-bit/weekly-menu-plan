@@ -3,11 +3,16 @@ export interface Ingredient {
   name: string
 }
 
+export interface Protein {
+  id: string
+  name: string
+}
+
 export interface Dish {
   id: string
   name: string
-  /** Texto libre opcional (RN-07). */
-  protein: string | null
+  /** Opcional, una como máximo (RN-07). */
+  proteinId: string | null
   ingredientIds: string[]
   isActive: boolean
 }
@@ -103,6 +108,7 @@ export interface ManualItem {
 
 export interface AppData {
   ingredients: Ingredient[]
+  proteins: Protein[]
   dishes: Dish[]
   /** Una semana sin plan no tiene entrada. */
   plans: Record<string, WeekPlan>

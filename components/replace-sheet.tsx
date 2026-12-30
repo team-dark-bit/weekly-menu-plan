@@ -79,7 +79,7 @@ export function ReplaceSheet({ open, onClose, weekKey, dayIndex, onSelect }: Rep
                       {dish.name}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2">
-                      {dish.protein ? <ProteinChip protein={dish.protein} /> : null}
+                      {dish.proteinId ? <ProteinChip proteinId={dish.proteinId} /> : null}
                       {excluded.has(dish.id) ? (
                         <span className="text-xs text-muted-foreground">Reciente o ya planificado</span>
                       ) : null}

@@ -177,9 +177,9 @@ export function HistoryView() {
                         <p className="text-[15px] font-semibold leading-snug text-pretty">
                           {entry.dishName}
                         </p>
-                        {dish?.protein ? (
+                        {dish?.proteinId ? (
                           <div className="mt-1">
-                            <ProteinChip protein={dish.protein} />
+                            <ProteinChip proteinId={dish.proteinId} />
                           </div>
                         ) : null}
                       </div>

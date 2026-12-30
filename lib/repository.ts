@@ -15,6 +15,7 @@ import {
   type PlanDay,
   type PlanStatus,
   type Product,
+  type Protein,
   type ShoppingSection,
   type StockLevel,
   type WeekMark,
@@ -27,6 +28,7 @@ import {
 
 const TABLES = {
   ingredients: 'wmp_ingredients',
+  proteins: 'wmp_proteins',
   dishes: 'wmp_dishes',
   dishIngredients: 'wmp_dish_ingredients',
   weekPlans: 'wmp_week_plans',
@@ -210,11 +212,12 @@ async function loadShopping(): Promise<
 }
 
 export async function loadData(): Promise<AppData> {
-  const [ingredients, dishes, links, weeks, days, settings, shopping] = await Promise.all([
+  const [ingredients, proteins, dishes, links, weeks, days, settings, shopping] = await Promise.all([
     fetchAll<Ingredient>(TABLES.ingredients, 'id, name', ['id']),
-    fetchAll<{ id: string; name: string; protein: string | null; is_active: boolean }>(
+    fetchAll<Protein>(TABLES.proteins, 'id, name', ['id']),
+    fetchAll<{ id: string; name: string; protein_id: string | null; is_active: boolean }>(
       TABLES.dishes,
-      'id, name, protein, is_active',
+      'id, name, protein_id, is_active',
       ['id'],
     ),
     fetchAll<{ dish_id: string; ingredient_id: string }>(
@@ -262,10 +265,11 @@ export async function loadData(): Promise<AppData> {
 
   return {
     ingredients,
+    proteins,
     dishes: dishes.map((dish) => ({
       id: dish.id,
       name: dish.name,
-      protein: dish.protein,
+      proteinId: dish.protein_id,
       ingredientIds: ingredientIds.get(dish.id) ?? [],
       isActive: dish.is_active,
     })),
@@ -291,12 +295,30 @@ export async function deleteIngredient(id: string): Promise<void> {
   await run(client().from(TABLES.ingredients).delete().eq('id', id))
 }
 
-/** Crea o actualiza el plato y ajusta sus ingredientes, que ya deben existir. */
+export async function insertProteins(proteins: Protein[]): Promise<void> {
+  if (proteins.length === 0) return
+  await run(client().from(TABLES.proteins).insert(proteins))
+}
+
+export async function renameProtein(id: string, name: string): Promise<void> {
+  await run(client().from(TABLES.proteins).update({ name }).eq('id', id))
+}
+
+export async function deleteProtein(id: string): Promise<void> {
+  await run(client().from(TABLES.proteins).delete().eq('id', id))
+}
+
+/** Crea o actualiza el plato y ajusta sus ingredientes. Estos y la proteína ya deben existir. */
 export async function saveDish(dish: Dish, previousIngredientIds: string[]): Promise<void> {
   await run(
     client()
       .from(TABLES.dishes)
-      .upsert({ id: dish.id, name: dish.name, protein: dish.protein, is_active: dish.isActive }),
+      .upsert({
+        id: dish.id,
+        name: dish.name,
+        protein_id: dish.proteinId,
+        is_active: dish.isActive,
+      }),
   )
   const added = dish.ingredientIds.filter((id) => !previousIngredientIds.includes(id))
   const removed = previousIngredientIds.filter((id) => !dish.ingredientIds.includes(id))

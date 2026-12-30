@@ -17,7 +17,7 @@ Arquitectura: front (Next.js PWA) → Supabase directo. Sin backend propio, sin 
 
 ## Platos
 - **RN-06** El nombre es obligatorio y único por usuario (normalizado). Mientras se escribe, se muestran los platos parecidos. Si coincide exactamente con uno existente, no se puede guardar.
-- **RN-07** La proteína es **texto libre opcional**, guardado en una columna del plato (sin tabla propia). Si tiene valor, se muestra como etiqueta. El campo sugiere los valores que ya usaste en otros platos, para no acabar con «Pollo» y «pollo».
+- **RN-07** La proteína es **opcional y una como máximo**. Si el plato la tiene, se muestra como etiqueta. Se elige de una lista propia (RN-64 a RN-66, en `docs/v2/reglas-despensa-compras.md`). Antes era texto libre.
 - **RN-08** Ingredientes: 0 o más, sin repetir.
 - **RN-09** Los platos **no se eliminan**. Si uno deja de interesar, se desactiva.
 - **RN-10** El nombre del plato se puede **renombrar** (respetando RN-06). En el historial se sigue viendo el nombre que tenía cuando se cocinó (ver RN-27).

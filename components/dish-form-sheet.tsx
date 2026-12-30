@@ -51,7 +51,7 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
   useEffect(() => {
     if (!open) return
     setName(dish?.name ?? '')
-    setProtein(dish?.protein ?? '')
+    setProtein(data.proteins.find((item) => item.id === dish?.proteinId)?.name ?? '')
     setIngredients(
       data.ingredients
         .filter((item) => dish?.ingredientIds.includes(item.id))
@@ -79,7 +79,8 @@ export function DishFormSheet({ open, dish, onClose }: DishFormSheetProps) {
       ? 'Escribe un nombre para el plato.'
       : null
 
-  const proteins = [...new Set(data.dishes.flatMap((item) => item.protein ?? []))]
+  const proteins = data.proteins
+    .map((item) => item.name)
     .filter(
       (item) => item !== protein && normalizeName(item).includes(normalizeName(protein)),
     )

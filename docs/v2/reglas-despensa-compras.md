@@ -96,3 +96,8 @@ Continúa la numeración de `docs/v1/reglas-negocio.md`. Los apartados llevan le
 - **RN-61** Ajustes incluye también «Descargar copia» (amplía RN-31). Guarda en un archivo todos los datos del usuario, con un número de versión del modelo.
 - **RN-62** Ajustes muestra cuándo se hizo la última copia. La fecha se guarda en la cuenta, así que es la misma en todos los dispositivos. A partir de 30 días recomienda hacer otra.
 - **RN-63** La copia se restaura solo con `supabase/restaurar-copia.sql`, no desde la app. Reemplaza todos los datos del usuario: se restaura todo o nada.
+
+## Proteínas
+- **RN-64** Las proteínas tienen lista propia. El nombre es obligatorio y único (normalizado). Se crean desde su pantalla o al escribir una nueva en el formulario de plato.
+- **RN-65** Se pueden renombrar, y el cambio se ve en todos los platos que la usan. Solo se pueden eliminar si **ningún plato** la usa.
+- **RN-66** Pantalla Proteínas: el selector de la pestaña Platos pasa a ser «Platos | Ingredientes | Proteínas» (amplía RN-05b). Incluye listado con «Usada en N platos», búsqueda, crear, renombrar y eliminar.

@@ -23,7 +23,6 @@ import {
   type AppData,
   type Backup,
   type Dish,
-  type Ingredient,
   type PlanDay,
   type Product,
   type ShoppingSection,
@@ -38,6 +37,7 @@ import {
 
 export interface DishInput {
   name: string
+  /** Si no existe, se crea (RN-64). */
   protein: string | null
   /** Los nombres que no existan se crean como ingredientes nuevos (RN-03). */
   ingredientNames: string[]
@@ -59,6 +59,9 @@ interface AppContextValue {
   addIngredient: (name: string) => void
   renameIngredient: (id: string, name: string) => void
   deleteIngredient: (id: string) => void
+  addProtein: (name: string) => void
+  renameProtein: (id: string, name: string) => void
+  deleteProtein: (id: string) => void
   replacePlan: (weekStart: string, dishIds: (string | null)[]) => void
   acceptPlan: (weekStart: string) => void
   setDayDish: (weekStart: string, dayIndex: number, dishId: string | null) => void
@@ -123,14 +126,14 @@ function changeDays(data: AppData, plan: WeekPlan, changes: repository.PlanDayCh
   }
 }
 
-/** Busca los ingredientes por nombre y prepara los que no existan. */
-function resolveIngredients(ingredients: Ingredient[], names: string[]) {
-  const created: Ingredient[] = []
+/** Busca ingredientes o proteínas por nombre y prepara los que no existan. */
+function resolveNames(items: { id: string; name: string }[], names: string[]) {
+  const created: { id: string; name: string }[] = []
   const ids = new Set<string>()
   for (const raw of names) {
     const name = cleanName(raw)
     if (!name) continue
-    let match = [...ingredients, ...created].find(
+    let match = [...items, ...created].find(
       (item) => normalizeName(item.name) === normalizeName(name),
     )
     if (!match) {
@@ -299,17 +302,19 @@ export function AppProvider({
       saveDish: (id: string | null, input: DishInput) =>
         apply((prev) => {
           const existing = prev.dishes.find((item) => item.id === id)
-          const { created, ids } = resolveIngredients(prev.ingredients, input.ingredientNames)
+          const { created, ids } = resolveNames(prev.ingredients, input.ingredientNames)
+          const protein = resolveNames(prev.proteins, input.protein ? [input.protein] : [])
           const dish: Dish = {
             id: existing?.id ?? createId(),
             isActive: existing?.isActive ?? true,
             name: input.name,
-            protein: input.protein,
+            proteinId: protein.ids[0] ?? null,
             ingredientIds: ids,
           }
           const next = shopping.linkProducts({
             ...prev,
             ingredients: [...prev.ingredients, ...created],
+            proteins: [...prev.proteins, ...protein.created],
             dishes: existing
               ? prev.dishes.map((item) => (item.id === dish.id ? dish : item))
               : [...prev.dishes, dish],
@@ -318,6 +323,7 @@ export function AppProvider({
             next,
             persist: async () => {
               await repository.insertIngredients(created)
+              await repository.insertProteins(protein.created)
               await repository.saveDish(dish, existing?.ingredientIds ?? [])
               await repository.saveShoppingChanges(prev, next)
             },
@@ -347,7 +353,7 @@ export function AppProvider({
 
       addIngredient: (name: string) =>
         apply((prev) => {
-          const { created } = resolveIngredients(prev.ingredients, [name])
+          const { created } = resolveNames(prev.ingredients, [name])
           if (created.length === 0) return null
           const next = shopping.linkProducts({
             ...prev,
@@ -392,6 +398,34 @@ export function AppProvider({
               weekMarks: prev.weekMarks.filter((mark) => mark.ingredientId !== id),
             },
             persist: () => repository.deleteIngredient(id),
+          }
+        }),
+
+      addProtein: (name: string) =>
+        apply((prev) => {
+          const { created } = resolveNames(prev.proteins, [name])
+          if (created.length === 0) return null
+          return {
+            next: { ...prev, proteins: [...prev.proteins, ...created] },
+            persist: () => repository.insertProteins(created),
+          }
+        }),
+
+      renameProtein: (id: string, name: string) =>
+        apply((prev) => ({
+          next: {
+            ...prev,
+            proteins: prev.proteins.map((item) => (item.id === id ? { ...item, name } : item)),
+          },
+          persist: () => repository.renameProtein(id, name),
+        })),
+
+      deleteProtein: (id: string) =>
+        apply((prev) => {
+          if (prev.dishes.some((dish) => dish.proteinId === id)) return null
+          return {
+            next: { ...prev, proteins: prev.proteins.filter((item) => item.id !== id) },
+            persist: () => repository.deleteProtein(id),
           }
         }),
 

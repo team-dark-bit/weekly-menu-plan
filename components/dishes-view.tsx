@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import { DishFormSheet } from '@/components/dish-form-sheet'
 import { IngredientsPanel } from '@/components/ingredients-panel'
 import { ProteinChip } from '@/components/protein-chip'
+import { ProteinsPanel } from '@/components/proteins-panel'
 import { SearchField } from '@/components/search-field'
 import { Segmented } from '@/components/segmented'
 import { ViewHeader } from '@/components/view-header'
@@ -15,11 +16,12 @@ import { useApp } from '@/lib/store'
 import type { Dish } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
-type CatalogSection = 'platos' | 'ingredientes'
+type CatalogSection = 'platos' | 'ingredientes' | 'proteinas'
 
 const SECTIONS: { value: CatalogSection; label: string }[] = [
   { value: 'platos', label: 'Platos' },
   { value: 'ingredientes', label: 'Ingredientes' },
+  { value: 'proteinas', label: 'Proteínas' },
 ]
 
 export function DishesView() {
@@ -60,6 +62,13 @@ export function DishesView() {
   const openEdit = (dish: Dish) => {
     setEditing(dish)
     setFormOpen(true)
+  }
+
+  const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`
+  const subtitles: Record<CatalogSection, string> = {
+    platos: count(data.dishes.length, 'plato', 'platos'),
+    ingredientes: count(data.ingredients.length, 'ingrediente', 'ingredientes'),
+    proteinas: count(data.proteins.length, 'proteína', 'proteínas'),
   }
 
   const renderDishes = () => (
@@ -118,7 +127,7 @@ export function DishesView() {
                             Inactivo
                           </span>
                         )}
-                        {dish.protein ? <ProteinChip protein={dish.protein} /> : null}
+                        {dish.proteinId ? <ProteinChip proteinId={dish.proteinId} /> : null}
                         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                           <Clock className="size-3.5" aria-hidden="true" />
                           {last
@@ -170,11 +179,7 @@ export function DishesView() {
       <ViewHeader
         eyebrow="Catálogo"
         title="Platos"
-        subtitle={
-          section === 'platos'
-            ? `${data.dishes.length} ${data.dishes.length === 1 ? 'plato' : 'platos'}`
-            : `${data.ingredients.length} ${data.ingredients.length === 1 ? 'ingrediente' : 'ingredientes'}`
-        }
+        subtitle={subtitles[section]}
       />
 
       <div className="px-5 pb-4">
@@ -186,7 +191,9 @@ export function DishesView() {
         />
       </div>
 
-      {section === 'ingredientes' ? <IngredientsPanel /> : renderDishes()}
+      {section === 'platos' ? renderDishes() : null}
+      {section === 'ingredientes' ? <IngredientsPanel /> : null}
+      {section === 'proteinas' ? <ProteinsPanel /> : null}
     </div>
   )
 }
